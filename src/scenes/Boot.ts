@@ -56,8 +56,6 @@ export default class Boot extends Phaser.Scene {
 		this.load.audio('clickSound', 'assets/audio/ui/click.mp3')
 		this.load.audio('pauseSound', 'assets/audio/ui/pause.mp3')
 		this.load.audio('unpauseSound', 'assets/audio/ui/unpause.mp3')
-		this.load.audio('speedUpSound', 'assets/audio/avatar/speed_up.mp3')
-		this.load.audio('monsterHitSound', 'assets/audio/monsters/hit.mp3')
 
 		// --- power-ups -------------------------------------------------------
 		this.load.script('words', 'data/words/words.js')

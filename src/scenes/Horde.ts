@@ -36,6 +36,13 @@ const TAG_STACK_PX = 34
 
 const COMBO_MILESTONES = [10, 25, 50, 100]
 
+/**
+ * `?debug` exposes the scene to test scripts. Read at load, because the lobby
+ * rewrites the query string to `?room=CODE` before a match starts.
+ */
+const DEBUG_HANDLE =
+	import.meta.env.DEV || new URLSearchParams(location.search).has('debug')
+
 const hex = (c: number): string => `#${c.toString(16).padStart(6, '0')}`
 const pad = (n: number): string =>
 	String(Math.max(0, Math.floor(n))).padStart(6, '0')
@@ -183,10 +190,7 @@ export default class Horde extends Phaser.Scene {
 		this.settingsOpen = false
 		this.startCountdown()
 
-		if (
-			import.meta.env.DEV ||
-			new URLSearchParams(location.search).has('debug')
-		) {
+		if (DEBUG_HANDLE) {
 			;(window as unknown as Record<string, unknown>).__horde = this
 		}
 	}

@@ -1,12 +1,14 @@
 import Phaser from 'phaser'
 import { Arena, type ArenaEvent, type Enemy } from '../systems/versus/arena'
 import type { SendKind } from '../systems/versus/sendRules'
-import { EnemyView, COLORS, ensureHordeAnims } from '../systems/horde/EnemyView'
+import { EnemyView, COLORS } from '../systems/horde/EnemyView'
+import { ensureSprites, footOrigin } from '../systems/sprites'
 import { HordeHud } from '../systems/horde/HordeHud'
 import { RunOverlay, type RunSummary } from '../systems/horde/RunOverlay'
 import { Scenery } from '../systems/scenery/Scenery'
 import { FIELD } from '../systems/scenery/paint'
 import { Juice } from '../systems/Juice'
+import { Music } from '../systems/music'
 import { Sfx, type Cue } from '../systems/sfx'
 import { Fx } from '../systems/horde/Fx'
 import { SettingsModal } from '../systems/SettingsModal'
@@ -29,7 +31,9 @@ import type { PeerMsg } from '../net/protocol'
 
 type Phase = 'countdown' | 'running' | 'over'
 
-const HERO_SCALE = 1.5
+const HERO_SCALE = 2.5
+/** Music tempo at the start of a run; Endless speeds it up with the pace. */
+const MUSIC_BPM = 100
 /** How often the typing progress is sent to the opponent. */
 const TYPING_SEND_MS = 90
 /** Same-lane tags closer than this stack upward instead of overlapping. */
@@ -101,8 +105,7 @@ export default class Horde extends Phaser.Scene {
 	private sentCount = 0
 	private blockedCount = 0
 
-	private bgMusic?: Phaser.Sound.BaseSound
-	private sfx: Record<string, Phaser.Sound.BaseSound> = {}
+	private music?: Music
 	private synth!: Sfx
 
 	constructor() {
@@ -167,7 +170,7 @@ export default class Horde extends Phaser.Scene {
 
 		this.juice = new Juice(this, this.settings.screenShake)
 		this.particles = new Fx(this)
-		ensureHordeAnims(this)
+		ensureSprites(this)
 
 		this.cameras.main.setBackgroundColor('#0a0919')
 		this.scenery = new Scenery(this)
@@ -207,34 +210,13 @@ export default class Horde extends Phaser.Scene {
 	}
 
 	private buildHero(): void {
-		const make = (
-			key: string,
-			sheet: string,
-			end: number,
-			frameRate: number,
-			repeat: number,
-		): void => {
-			if (this.anims.exists(key)) return
-			this.anims.create({
-				key,
-				frames: this.anims.generateFrameNumbers(sheet, {
-					start: 0,
-					end,
-				}),
-				frameRate,
-				repeat,
-			})
-		}
-		make('avatar-run', 'avatar_run', 7, 12, -1)
-		make('avatar-hit', 'avatar_hit', 3, 14, 0)
-		make('avatar-death', 'avatar_death', 10, 12, 0)
 		this.heroLane = 1
 		this.hero = this.add
-			.sprite(FIELD.heroX, FIELD.laneFeet[1], 'avatar_run', 0)
-			.setOrigin(0.5, 0.74)
+			.sprite(FIELD.heroX, FIELD.laneFeet[1], 'hero_run', 0)
+			.setOrigin(...footOrigin('hero'))
 			.setScale(HERO_SCALE * FIELD.laneScale[1])
 			.setDepth(14)
-		this.hero.play('avatar-run')
+		this.hero.play('hero_run')
 	}
 
 	private moveHero(lane: number): void {
@@ -254,7 +236,7 @@ export default class Horde extends Phaser.Scene {
 	private startCountdown(): void {
 		const label = this.add
 			.text(640, 330, '', {
-				fontFamily: 'Retro Font',
+				fontFamily: 'Silkscreen',
 				fontSize: '96px',
 				color: '#ffffff',
 				stroke: '#0a0818',
@@ -286,7 +268,7 @@ export default class Horde extends Phaser.Scene {
 	/** The duel intro: both names facing off over the countdown. */
 	private faceOff(): void {
 		const style = (color: string) => ({
-			fontFamily: 'Retro Font',
+			fontFamily: 'Silkscreen',
 			fontSize: '40px',
 			color,
 			stroke: '#0a0818',
@@ -342,6 +324,7 @@ export default class Horde extends Phaser.Scene {
 		label.setText('GO!').setColor(hex(COLORS.wave)).setAlpha(1)
 		this.countdownLabel = undefined
 		this.phase = 'running'
+		this.music?.setIntensity(1)
 		this.juice.shake(0.5, 200)
 		this.cue('go')
 		this.tweens.add({
@@ -427,6 +410,7 @@ export default class Horde extends Phaser.Scene {
 			this.hud.toast('SPIRIT FEVER!', 0xffc14d)
 			this.cue('fever')
 		}
+		if (fever !== this.fever) this.music?.setIntensity(fever ? 2 : 1)
 		this.fever = fever
 		this.scenery.setFever(fever)
 		this.hud.setInbound(
@@ -437,7 +421,9 @@ export default class Horde extends Phaser.Scene {
 		)
 		if (!this.versus) {
 			// Endless speeds up with the clock: announce each 30-second step.
-			this.hud.setPace(Math.round(endlessWpm(this.arena.clockMs)))
+			const wpm = endlessWpm(this.arena.clockMs)
+			this.hud.setPace(Math.round(wpm))
+			this.music?.setTempo(MUSIC_BPM + (wpm - 22) * 0.7)
 			const stage = 1 + Math.floor(this.arena.clockMs / 30_000)
 			if (stage !== this.level) {
 				this.level = stage
@@ -605,10 +591,7 @@ export default class Horde extends Phaser.Scene {
 		if (correct) {
 			view?.hit()
 			this.juice.shake(0.12, 80)
-			this.playSfx(
-				'type',
-				1 + Math.min(0.55, this.arena.state.combo * 0.012),
-			)
+			this.cue('type', this.arena.state.combo)
 			if (view)
 				this.particles.burst(view.x, view.y - 40, COLORS.wave, 4, 140)
 			return
@@ -714,9 +697,9 @@ export default class Horde extends Phaser.Scene {
 		this.juice.shake(1, 300)
 		this.juice.flash(0xff0000, 160)
 		this.cue('hurt')
-		this.hero.play('avatar-hit')
+		this.hero.play('hero_hit')
 		this.hero.once(Phaser.Animations.Events.ANIMATION_COMPLETE, () => {
-			if (this.phase !== 'over') this.hero.play('avatar-run')
+			if (this.phase !== 'over') this.hero.play('hero_run')
 		})
 		this.link?.send({ t: 'life', lives })
 	}
@@ -782,7 +765,7 @@ export default class Horde extends Phaser.Scene {
 	): void {
 		const t = this.add
 			.text(x, y, text, {
-				fontFamily: 'Retro Font',
+				fontFamily: 'Silkscreen',
 				fontSize: `${size}px`,
 				color: hex(color),
 				stroke: '#0a0818',
@@ -888,7 +871,7 @@ export default class Horde extends Phaser.Scene {
 
 		this.cue(youWon ? 'win' : 'lose')
 		if (!youWon) {
-			this.hero.play('avatar-death')
+			this.hero.play('hero_death')
 			this.scenery.extinguish()
 			this.juice.shake(1, 400)
 		} else {
@@ -987,17 +970,25 @@ export default class Horde extends Phaser.Scene {
 		this.paused = true
 		this.hero.anims.pause()
 		this.tweens.pauseAll()
-		this.playSfx('pause')
+		this.cue('pause')
+		this.music?.stop()
 		this.settingsOpen = true
-		const modal = new SettingsModal(this, () => {
-			this.settingsOpen = false
-			this.settings = loadData().settings
-			this.juice.setEnabled(this.settings.screenShake)
-			this.synth.setVolume(
-				this.settings.muted ? 0 : this.settings.sfxVolume * 0.5,
-			)
-			this.resume()
-		})
+		const modal = new SettingsModal(
+			this,
+			() => {
+				this.settingsOpen = false
+				this.settings = loadData().settings
+				this.juice.setEnabled(this.settings.screenShake)
+				this.synth.setVolume(
+					this.settings.muted ? 0 : this.settings.sfxVolume * 0.5,
+				)
+				this.music?.setVolume(
+					this.settings.muted ? 0 : this.settings.musicVolume,
+				)
+				this.resume()
+			},
+			() => this.cue('click'),
+		)
 		this.children.add(modal)
 		modal.setDepth(100)
 	}
@@ -1006,7 +997,8 @@ export default class Horde extends Phaser.Scene {
 		this.paused = false
 		this.hero.anims.resume()
 		this.tweens.resumeAll()
-		this.playSfx('unpause')
+		this.cue('unpause')
+		if (this.phase !== 'over') this.music?.start()
 	}
 
 	// ------------------------------------------------------------------ audio
@@ -1018,39 +1010,17 @@ export default class Horde extends Phaser.Scene {
 				? this.sound.context
 				: null
 		this.synth = new Sfx(ctx, s.muted ? 0 : s.sfxVolume * 0.5)
-		this.bgMusic = this.sound.add('bgMusic', {
-			volume: s.muted ? 0 : s.musicVolume,
-			loop: true,
-		})
-		if (!s.muted) this.bgMusic.play()
-		const map: Record<string, [string, number]> = {
-			type: ['clickSound', 0.22],
-			pause: ['pauseSound', 0.5],
-			unpause: ['unpauseSound', 0.5],
-		}
-		for (const [logical, [physical, gain]] of Object.entries(map)) {
-			if (!this.cache.audio.exists(physical)) continue
-			this.sfx[logical] = this.sound.add(physical, {
-				volume: s.muted ? 0 : s.sfxVolume * gain,
-			})
-		}
+		this.music = new Music(ctx, s.muted ? 0 : s.musicVolume)
+		this.music.setTempo(MUSIC_BPM)
+		this.music.start()
 	}
 
 	private cue(cue: Cue, level = 0): void {
 		if (!this.settings.muted) this.synth.play(cue, level)
 	}
 
-	private playSfx(key: string, rate = 1): void {
-		if (this.settings.muted) return
-		const s = this.sfx[key]
-		if (!s) return
-		if (s instanceof Phaser.Sound.WebAudioSound) s.setRate(rate)
-		s.play()
-	}
-
 	private stopSounds(): void {
-		this.bgMusic?.stop()
-		for (const s of Object.values(this.sfx)) s.stop()
+		this.music?.stop()
 	}
 
 	// ---------------------------------------------------------------- shutdown

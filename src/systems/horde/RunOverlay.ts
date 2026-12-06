@@ -52,7 +52,7 @@ export class RunOverlay extends Phaser.GameObjects.Container {
 			.setStrokeStyle(2, 0x2c2550, 1)
 		const title = add
 			.text(640, 214, summary.title, {
-				fontFamily: 'Retro Font',
+				fontFamily: 'Silkscreen',
 				fontSize: '64px',
 				color: hex(summary.titleColor),
 				stroke: '#05040c',
@@ -61,14 +61,14 @@ export class RunOverlay extends Phaser.GameObjects.Container {
 			.setOrigin(0.5)
 		const score = add
 			.text(640, 300, String(summary.score).padStart(6, '0'), {
-				fontFamily: 'Retro Font',
+				fontFamily: 'Silkscreen',
 				fontSize: '54px',
 				color: '#ffffff',
 			})
 			.setOrigin(0.5)
 		const note = add
 			.text(640, 348, summary.scoreNote, {
-				fontFamily: 'Retro Font',
+				fontFamily: 'Silkscreen',
 				fontSize: '16px',
 				color: hex(summary.scoreNoteColor),
 			})
@@ -82,7 +82,7 @@ export class RunOverlay extends Phaser.GameObjects.Container {
 			this.add(
 				add
 					.text(x, 400, label, {
-						fontFamily: 'Retro Font',
+						fontFamily: 'Silkscreen',
 						fontSize: '11px',
 						color: MUTED,
 					})
@@ -91,7 +91,7 @@ export class RunOverlay extends Phaser.GameObjects.Container {
 			this.add(
 				add
 					.text(x, 428, value, {
-						fontFamily: 'Retro Font',
+						fontFamily: 'Silkscreen',
 						fontSize: '24px',
 						color: '#ffffff',
 					})
@@ -145,7 +145,7 @@ export class RunOverlay extends Phaser.GameObjects.Container {
 	): Phaser.GameObjects.Text {
 		const t = this.scene.add
 			.text(x, y, label, {
-				fontFamily: 'Retro Font',
+				fontFamily: 'Silkscreen',
 				fontSize: '20px',
 				color: hex(color),
 				backgroundColor: '#0a0818',

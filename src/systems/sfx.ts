@@ -19,6 +19,10 @@ export type Cue =
 	| 'go'
 	| 'win'
 	| 'lose'
+	| 'type'
+	| 'click'
+	| 'pause'
+	| 'unpause'
 
 type Wave = OscillatorType
 
@@ -100,6 +104,24 @@ export class Sfx {
 				;[523, 659, 784, 1046, 784, 1046].forEach((f, i) =>
 					this.tone('square', f, t + i * 0.1, 0.14, 0.14),
 				)
+				return
+			case 'type': {
+				// A soft brush tick that brightens as the combo climbs.
+				const f = 1500 * (1 + Math.min(0.6, step * 0.05))
+				this.tone('square', f, t, 0.025, 0.05)
+				this.tone('sine', f / 2, t, 0.04, 0.06)
+				return
+			}
+			case 'click':
+				this.tone('square', 990, t, 0.03, 0.08)
+				return
+			case 'pause':
+				this.tone('triangle', 784, t, 0.08, 0.16)
+				this.tone('triangle', 523, t + 0.07, 0.12, 0.16)
+				return
+			case 'unpause':
+				this.tone('triangle', 523, t, 0.08, 0.16)
+				this.tone('triangle', 784, t + 0.07, 0.12, 0.16)
 				return
 			case 'lose':
 				;[392, 330, 262, 196].forEach((f, i) =>

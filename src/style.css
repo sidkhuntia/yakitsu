@@ -1,9 +1,23 @@
+/* Fonts are self-hosted under the SIL Open Font License; see public/assets/fonts. */
 @font-face {
-	font-family: 'Retro Font';
-	src: url('/assets/fonts/gaming_font.woff2') format('woff2');
-	font-weight: normal;
-	font-style: normal;
+	font-family: 'Silkscreen';
+	src: url('/assets/fonts/silkscreen-400.woff2') format('woff2');
+	font-weight: 400;
 	font-display: block;
+}
+
+@font-face {
+	font-family: 'Silkscreen';
+	src: url('/assets/fonts/silkscreen-700.woff2') format('woff2');
+	font-weight: 700;
+	font-display: block;
+}
+
+@font-face {
+	font-family: 'Jersey 10';
+	src: url('/assets/fonts/jersey10-400.woff2') format('woff2');
+	font-weight: 400;
+	font-display: swap;
 }
 
 :root {
@@ -19,8 +33,8 @@
 	--gold: #ffb347;
 	--red: #ff5c6c;
 	--vermilion: #c8323a;
-	--pixel: 'Retro Font', 'Jersey 10', monospace;
-	--body: 'Jersey 10', 'Retro Font', monospace;
+	--pixel: 'Silkscreen', 'Jersey 10', monospace;
+	--body: 'Jersey 10', 'Silkscreen', monospace;
 
 	color-scheme: dark;
 	color: var(--ink);
@@ -97,40 +111,35 @@ kbd {
 	background-repeat: no-repeat;
 }
 
-/* The hero runs in place on the near lane; a goblin chases from the right. */
-.hero-run {
-	width: 180px;
-	height: 180px;
-	left: 6vw;
-	bottom: calc(100vh * 0.155 - 50px);
-	background-image: url('/assets/character/Run.png');
-	transform: scale(1.5);
-	transform-origin: 50% 74%;
-	animation: run8 0.66s steps(8) infinite;
+/*
+ * The hero runs in place on the near lane while a yokai chases from the right.
+ * menu.ts fills in each sheet (a data URL baked from src/systems/sprites) and
+ * its geometry as custom properties.
+ */
+.hero-run,
+.yokai-run {
+	width: var(--fw);
+	height: var(--fh);
+	background-image: var(--sheet);
+	animation: strip var(--dur) steps(var(--frames)) infinite;
 }
 
-.goblin-run {
-	width: 150px;
-	height: 150px;
+.hero-run {
+	left: 7vw;
+	bottom: calc(100vh * 0.155 - 18px);
+}
+
+.yokai-run {
 	right: -160px;
-	bottom: calc(100vh * 0.155 - 40px);
-	background-image: url('/assets/monsters/Goblin/Run.png');
-	transform: scale(-1.8, 1.8);
-	transform-origin: 50% 73%;
+	bottom: calc(100vh * 0.155 - 14px);
 	animation:
-		run8g 0.8s steps(8) infinite,
+		strip var(--dur) steps(var(--frames)) infinite,
 		chase 14s linear infinite;
 }
 
-@keyframes run8 {
+@keyframes strip {
 	to {
-		background-position: -1440px 0;
-	}
-}
-
-@keyframes run8g {
-	to {
-		background-position: -1200px 0;
+		background-position: calc(var(--fw) * var(--frames) * -1) 0;
 	}
 }
 
@@ -185,8 +194,8 @@ kbd {
 .game-title {
 	font-family: var(--pixel);
 	font-size: clamp(56px, 9vw, 120px);
-	font-weight: normal;
-	letter-spacing: 6px;
+	font-weight: 700;
+	letter-spacing: 2px;
 	line-height: 1;
 	text-transform: uppercase;
 	color: var(--gold);
@@ -303,7 +312,8 @@ kbd {
 	font-family: var(--pixel);
 	font-size: 24px;
 	padding-right: 36px;
-	letter-spacing: 1px;
+	font-weight: 700;
+	letter-spacing: 0;
 	color: var(--ink);
 	text-transform: uppercase;
 }
@@ -479,11 +489,11 @@ kbd {
 .modal-title,
 .section-title {
 	font-family: var(--pixel);
-	font-weight: normal;
+	font-weight: 700;
 	font-size: 24px;
 	color: var(--gold);
 	text-transform: uppercase;
-	letter-spacing: 1px;
+	letter-spacing: 0;
 }
 
 .close-btn {
@@ -815,7 +825,7 @@ kbd {
 	}
 
 	.hero-run,
-	.goblin-run {
+	.yokai-run {
 		display: none;
 	}
 }
@@ -823,7 +833,7 @@ kbd {
 @media (prefers-reduced-motion: reduce) {
 	.game-title,
 	.hero-run,
-	.goblin-run {
+	.yokai-run {
 		animation: none;
 	}
 }

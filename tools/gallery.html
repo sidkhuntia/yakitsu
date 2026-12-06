@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="UTF-8" />
+		<title>Yakitsku sprite gallery</title>
+		<style>
+			body {
+				background: #171236;
+				color: #c9c5df;
+				font: 14px monospace;
+				margin: 16px;
+			}
+			h2 {
+				margin: 18px 0 4px;
+				font-size: 14px;
+				color: #ffb347;
+			}
+			canvas {
+				image-rendering: pixelated;
+				display: block;
+				background: #211646;
+			}
+		</style>
+	</head>
+	<body>
+		<p>
+			Every sprite, painted by <code>src/systems/sprites</code>. Run
+			<code>npm run dev</code> and open <code>/tools/gallery.html</code>.
+		</p>
+		<div id="out"></div>
+		<script type="module">
+			import { bakeAll, stripCanvas } from '/src/systems/sprites/bake.ts'
+			const scale = Number(
+				new URLSearchParams(location.search).get('scale') ?? 5,
+			)
+			const out = document.getElementById('out')
+			for (const [key, sheet] of bakeAll()) {
+				const h = document.createElement('h2')
+				h.textContent = `${key} · ${sheet.frames.length} frames @ ${sheet.fps}fps`
+				out.append(h, stripCanvas(sheet, scale))
+			}
+		</script>
+	</body>
+</html>

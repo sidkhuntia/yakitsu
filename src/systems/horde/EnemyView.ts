@@ -3,33 +3,28 @@ import type { CharState } from '../typingEngine'
 import type { Enemy, EnemyKind } from '../versus/arena'
 import { bodyFont } from '../font'
 
-export type SheetType = 'Skeleton' | 'Flying eye' | 'Mushroom' | 'Goblin'
+import { CAST, footOrigin, type CastKey } from '../sprites'
 
-const WAVE_TYPES: SheetType[] = ['Goblin', 'Skeleton', 'Mushroom', 'Flying eye']
+/** The yokai that walk a normal wave, in rotation. */
+const WAVE_CAST: CastKey[] = ['oni', 'kappa', 'kasa', 'bakeneko']
 
-/** Frames in each run sheet; the Skeleton's is shorter than the rest. */
-const RUN_FRAMES: Record<SheetType, number> = {
-	Skeleton: 4,
-	'Flying eye': 8,
-	Mushroom: 8,
-	Goblin: 8,
-}
-
-/** Which sheet a monster uses. Sent monsters read as distinct kinds. */
-export function sheetFor(kind: EnemyKind, id: number): SheetType {
+/** Which yokai a monster is. Sent monsters read as distinct kinds. */
+export function castFor(kind: EnemyKind, id: number): CastKey {
 	switch (kind) {
 		case 'swarm':
-			return 'Flying eye'
+			return 'hitodama'
 		case 'shield':
-			return 'Skeleton'
+			return 'samurai'
 		case 'scramble':
-			return 'Mushroom'
+			return 'tanuki'
 		default:
-			return WAVE_TYPES[id % WAVE_TYPES.length]
+			return WAVE_CAST[id % WAVE_CAST.length]
 	}
 }
 
-const slug = (t: SheetType): string => t.toLowerCase().replace(/\s+/g, '_')
+/** Screen pixels per art pixel at lane scale 1; swarm wisps are smaller. */
+const ART_SCALE = 2.5
+const SWARM_SCALE = 2
 
 /** Theme colours, shared with the HUD so a kind is the same colour everywhere. */
 export const COLORS = {
@@ -42,42 +37,7 @@ export const COLORS = {
 	ink: 0x0b1020,
 } as const
 
-/** Visible body height per 1.0 of sprite scale. */
-const BODY_PX = 36
-
 const hex = (c: number): string => `#${c.toString(16).padStart(6, '0')}`
-
-/**
- * Create every animation the horde uses. Keys match `Monster`'s so the two
- * scenes can share them; each is only created once.
- */
-export function ensureHordeAnims(scene: Phaser.Scene): void {
-	const make = (
-		key: string,
-		sheet: string,
-		frames: number,
-		repeat: number,
-		frameRate = 10,
-	): void => {
-		if (scene.anims.exists(key) || !scene.textures.exists(sheet)) return
-		scene.anims.create({
-			key,
-			frames: scene.anims.generateFrameNumbers(sheet, {
-				start: 0,
-				end: frames - 1,
-			}),
-			frameRate,
-			repeat,
-		})
-	}
-	for (const type of Object.keys(RUN_FRAMES) as SheetType[]) {
-		const s = slug(type)
-		make(`monster-${s}-run`, `monster_${type}_run`, RUN_FRAMES[type], -1)
-		make(`monster-${s}-death`, `monster_${type}_death`, 4, 0)
-		make(`monster-${s}-hit`, `monster_${type}_hit`, 4, 0)
-	}
-	make('monster-skeleton-shield', 'monster_Skeleton_shield', 4, -1, 8)
-}
 
 /**
  * The word floating over a monster: one text object per letter so each can
@@ -180,7 +140,7 @@ class WordTag extends Phaser.GameObjects.Container {
 export class EnemyView extends Phaser.GameObjects.Container {
 	readonly enemyId: number
 	readonly lane: number
-	readonly sheet: SheetType
+	readonly cast: CastKey
 	private readonly sprite: Phaser.GameObjects.Sprite
 	private readonly tag: WordTag
 	private readonly ring: Phaser.GameObjects.Graphics
@@ -207,28 +167,27 @@ export class EnemyView extends Phaser.GameObjects.Container {
 		this.enemyId = enemy.id
 		this.lane = enemy.lane
 		this.kind = enemy.kind
-		this.sheet = sheetFor(enemy.kind, enemy.id)
+		this.cast = castFor(enemy.kind, enemy.id)
 		const sent = enemy.origin === 'sent'
 		const accent = sent ? COLORS.sent : COLORS.wave
 
-		this.spriteScale = (enemy.kind === 'swarm' ? 1.6 : 2) * laneScale
+		this.spriteScale =
+			(enemy.kind === 'swarm' ? SWARM_SCALE : ART_SCALE) * laneScale
 		this.shielded = enemy.shield > 0
 
 		this.sprite = scene.add
-			.sprite(0, 0, `monster_${this.sheet}_run`, 0)
+			.sprite(0, 0, `${this.cast}_run`, 0)
 			// Origin on the feet, so (0,0) is where the monster stands.
-			.setOrigin(0.5, 0.73)
+			.setOrigin(...footOrigin(this.cast))
 			.setScale(this.spriteScale)
-			.setFlipX(true)
 		this.sent = sent
 		this.restoreTint()
 		this.playLoop()
 
-		// The art fills only the middle of its 150px frame: ~36px of body per
-		// 1.0 of scale. The tag floats just above the head.
-		const top = BODY_PX * this.spriteScale
+		// The tag floats just above the head.
+		const top = CAST[this.cast].bodyH * this.spriteScale
 		this.tag = new WordTag(scene, enemy.word, accent)
-		this.tagBaseY = -top - 16
+		this.tagBaseY = -top - 14
 		this.tag.setPosition(0, this.tagBaseY)
 
 		this.ring = scene.add.graphics()
@@ -240,7 +199,7 @@ export class EnemyView extends Phaser.GameObjects.Container {
 		if (flagText) {
 			this.flag = scene.add
 				.text(0, -2, flagText, {
-					fontFamily: 'Retro Font',
+					fontFamily: 'Silkscreen',
 					fontSize: '11px',
 					color: hex(COLORS.sent),
 					stroke: '#0b1020',
@@ -255,23 +214,21 @@ export class EnemyView extends Phaser.GameObjects.Container {
 		scene.add.existing(this)
 	}
 
-	/** Sheet-specific looping animation: the skeleton raises its shield. */
+	/** The looping animation: the samurai holds up its shield while it lasts. */
 	private playLoop(): void {
-		const s = slug(this.sheet)
-		if (this.shielded && this.sheet === 'Skeleton') {
-			this.sprite.setTexture('monster_Skeleton_shield')
-			this.sprite.play('monster-skeleton-shield')
-		} else {
-			this.sprite.setTexture(`monster_${this.sheet}_run`)
-			this.sprite.play(`monster-${s}-run`)
-		}
+		this.sprite.play(
+			this.shielded && this.cast === 'samurai'
+				? 'samurai_guard'
+				: `${this.cast}_run`,
+		)
 	}
 
 	private drawRing(): void {
 		this.ring.clear()
 		if (!this.shielded) return
-		const r = 22 * this.spriteScale
-		const cy = -BODY_PX * 0.55 * this.spriteScale
+		const body = CAST[this.cast].bodyH
+		const r = body * 0.62 * this.spriteScale
+		const cy = -body * 0.5 * this.spriteScale
 		this.ring
 			.lineStyle(3, COLORS.shield, 0.9)
 			.strokeCircle(0, cy, r)
@@ -373,9 +330,7 @@ export class EnemyView extends Phaser.GameObjects.Container {
 	hit(): void {
 		if (this.dying) return
 		this.flash()
-		const s = slug(this.sheet)
-		this.sprite.setTexture(`monster_${this.sheet}_hit`)
-		this.sprite.play(`monster-${s}-hit`)
+		this.sprite.play(`${this.cast}_hit`)
 		this.hitTimer?.remove(false)
 		this.hitTimer = this.scene.time.delayedCall(220, () => {
 			if (this.dying || !this.active) return
@@ -418,9 +373,7 @@ export class EnemyView extends Phaser.GameObjects.Container {
 		this.tag.setVisible(false)
 		this.flag?.setVisible(false)
 		this.hitTimer?.remove(false)
-		const s = slug(this.sheet)
-		this.sprite.setTexture(`monster_${this.sheet}_death`)
-		this.sprite.play(`monster-${s}-death`)
+		this.sprite.play(`${this.cast}_death`)
 		this.scene.tweens.add({
 			targets: this,
 			alpha: 0,

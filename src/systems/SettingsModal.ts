@@ -42,11 +42,11 @@ const ROWS: Row[] = [
 export class SettingsModal extends Phaser.GameObjects.Container {
 	private readonly toggles: Phaser.GameObjects.Text[] = []
 	private readonly escHandler: () => void
-	private readonly clickSound?: Phaser.Sound.BaseSound
 
 	constructor(
 		private readonly hostScene: Phaser.Scene,
 		private readonly onClose: () => void,
+		private readonly click: () => void,
 	) {
 		super(hostScene)
 		const scene = hostScene
@@ -54,10 +54,6 @@ export class SettingsModal extends Phaser.GameObjects.Container {
 		const cx = 640
 		const panelH = 120 + ROWS.length * ROW_H + 3 * 52
 		const top = 360 - panelH / 2
-
-		this.clickSound = scene.cache.audio.exists('clickSound')
-			? scene.sound.add('clickSound', { volume: 0.5 })
-			: undefined
 
 		const dim = add
 			.rectangle(0, 0, 1280, 720, 0x05040c, 0.75)
@@ -68,7 +64,7 @@ export class SettingsModal extends Phaser.GameObjects.Container {
 			.setStrokeStyle(4, EDGE)
 		const title = add
 			.text(cx, top + 46, 'PAUSED', {
-				fontFamily: 'Retro Font',
+				fontFamily: 'Silkscreen',
 				fontSize: '36px',
 				color: '#ffb347',
 				stroke: '#05040c',
@@ -80,7 +76,7 @@ export class SettingsModal extends Phaser.GameObjects.Container {
 		ROWS.forEach((row, i) => {
 			const t = add
 				.text(cx, top + 108 + i * ROW_H, '', {
-					fontFamily: 'Retro Font',
+					fontFamily: 'Silkscreen',
 					fontSize: '17px',
 					color: '#f1ecff',
 					backgroundColor: '#1c1638',
@@ -111,7 +107,7 @@ export class SettingsModal extends Phaser.GameObjects.Container {
 		): void => {
 			const t = add
 				.text(cx, btnTop + i * 52, label, {
-					fontFamily: 'Retro Font',
+					fontFamily: 'Silkscreen',
 					fontSize: '18px',
 					color: fg,
 					backgroundColor: bg,
@@ -144,10 +140,6 @@ export class SettingsModal extends Phaser.GameObjects.Container {
 		scene.input.keyboard?.on('keydown-ESC', this.escHandler)
 	}
 
-	private click(): void {
-		if (!loadData().settings.muted) this.clickSound?.play()
-	}
-
 	private close(): void {
 		this.destroy()
 		this.onClose()
@@ -160,7 +152,6 @@ export class SettingsModal extends Phaser.GameObjects.Container {
 
 	override destroy(fromScene?: boolean): void {
 		this.hostScene.input.keyboard?.off('keydown-ESC', this.escHandler)
-		this.clickSound?.destroy()
 		super.destroy(fromScene)
 	}
 }

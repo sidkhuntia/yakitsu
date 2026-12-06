@@ -6,6 +6,7 @@ import {
 } from './systems/persistence'
 import type { DifficultyId } from './systems/tuning'
 import { paintPanorama } from './systems/scenery/paint'
+import { stripDataUrl } from './systems/sprites'
 
 /**
  * HTML shell controller: the landing menu, the modals, and the bridge events
@@ -40,6 +41,7 @@ export function initMenu(): void {
 	setHidden('game-screen', true)
 
 	paintWorld()
+	paintLife()
 
 	const howToModal = el('how-to-play-modal')
 	const settingsModal = el('settings-modal')
@@ -222,6 +224,34 @@ export function initMenu(): void {
 		closeAllModals()
 		renderRecords()
 		paintToggles()
+	})
+}
+
+/** Point a CSS sprite at a baked strip. */
+function useStrip(node: HTMLElement, key: string): void {
+	const s = stripDataUrl(key, MENU_SPRITE_SCALE)
+	node.style.setProperty('--sheet', `url(${s.url})`)
+	node.style.setProperty('--fw', `${s.frameW}px`)
+	node.style.setProperty('--fh', `${s.frameH}px`)
+	node.style.setProperty('--frames', String(s.frames))
+	node.style.setProperty('--dur', `${s.frames / s.fps}s`)
+}
+
+const MENU_SPRITE_SCALE = 4
+const MENU_CHASERS = ['oni', 'kasa', 'kappa', 'bakeneko', 'tanuki', 'samurai']
+
+/** The hero runs on the menu; a different yokai chases on every pass. */
+function paintLife(): void {
+	const hero = document.querySelector<HTMLElement>('.hero-run')
+	const yokai = document.querySelector<HTMLElement>('.yokai-run')
+	if (hero) useStrip(hero, 'hero_run')
+	if (!yokai) return
+	let n = 0
+	useStrip(yokai, `${MENU_CHASERS[0]}_run`)
+	yokai.addEventListener('animationiteration', (e) => {
+		if (e.animationName !== 'chase') return
+		n = (n + 1) % MENU_CHASERS.length
+		useStrip(yokai, `${MENU_CHASERS[n]}_run`)
 	})
 }
 

@@ -3,8 +3,8 @@ import Phaser from 'phaser'
 /**
  * Asset preloader.
  *
- * Loads everything for every scene up front and shows a real progress bar, so
- * the first word of a run is never gated on a lazy load.
+ * Loads the word list behind a progress bar. Sprites, scenery and sound are
+ * generated in code, so there is nothing else to fetch.
  */
 export default class Boot extends Phaser.Scene {
 	private barFill?: Phaser.GameObjects.Rectangle
@@ -32,7 +32,7 @@ export default class Boot extends Phaser.Scene {
 
 		this.add
 			.text(barX, barY - 60, 'YAKITSKU', {
-				fontFamily: 'Retro Font',
+				fontFamily: 'Silkscreen',
 				fontSize: '52px',
 				color: '#ffb347',
 			})
@@ -40,7 +40,7 @@ export default class Boot extends Phaser.Scene {
 
 		this.label = this.add
 			.text(barX, barY + 40, 'LOADING 0%', {
-				fontFamily: 'Retro Font',
+				fontFamily: 'Silkscreen',
 				fontSize: '16px',
 				color: '#a59bd0',
 			})
@@ -51,53 +51,9 @@ export default class Boot extends Phaser.Scene {
 			this.label?.setText(`LOADING ${Math.round(value * 100)}%`)
 		})
 
-		// --- shared assets ---------------------------------------------------
-		this.load.audio('bgMusic', 'assets/audio/background_music.mp3')
-		this.load.audio('clickSound', 'assets/audio/ui/click.mp3')
-		this.load.audio('pauseSound', 'assets/audio/ui/pause.mp3')
-		this.load.audio('unpauseSound', 'assets/audio/ui/unpause.mp3')
-
-		// --- power-ups -------------------------------------------------------
+		// --- words ------------------------------------------------------------
 		this.load.script('words', 'data/words/words.js')
-
-		// --- world -----------------------------------------------------------
-		for (const [key, file] of [
-			['avatar_run', 'Run'],
-			['avatar_hit', 'Take Hit'],
-			['avatar_death', 'Death'],
-		]) {
-			this.load.spritesheet(key, `assets/character/${file}.png`, {
-				frameWidth: 180,
-				frameHeight: 180,
-			})
-		}
-
-		// Used by the horde's shield monster.
-		this.load.spritesheet(
-			'monster_Skeleton_shield',
-			'assets/monsters/Skeleton/Shield.png',
-			{ frameWidth: 150, frameHeight: 150 },
-		)
-
-		for (const type of ['Skeleton', 'Flying eye', 'Mushroom', 'Goblin']) {
-			const dir = `assets/monsters/${type}`
-			this.load.spritesheet(`monster_${type}_run`, `${dir}/Run.png`, {
-				frameWidth: 150,
-				frameHeight: 150,
-			})
-			this.load.spritesheet(`monster_${type}_death`, `${dir}/Death.png`, {
-				frameWidth: 150,
-				frameHeight: 150,
-			})
-			this.load.spritesheet(
-				`monster_${type}_hit`,
-				`${dir}/Take Hit.png`,
-				{
-					frameWidth: 150,
-					frameHeight: 150,
-				},
-			)
-		}
+		// Sprites and scenery are painted in code (src/systems/sprites, scenery).
 	}
 
 	create(): void {

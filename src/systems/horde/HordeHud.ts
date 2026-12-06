@@ -84,7 +84,7 @@ export class HordeHud {
 			this.track(
 				add
 					.text(x, y, s, {
-						fontFamily: 'Retro Font',
+						fontFamily: 'Silkscreen',
 						fontSize: `${size}px`,
 						color,
 						stroke: '#0a0818',
@@ -285,10 +285,13 @@ export class HordeHud {
 		const rest = word.slice(caret)
 		this.rivalWordDone.setText(done)
 		this.rivalWord.setText(rest)
-		const total = this.rivalWordDone.width + this.rivalWord.width
+		// Text width includes the stroke; overlap it so the halves read as one word.
+		const stroke = this.rivalWord.style.strokeThickness
+		const doneW = done ? this.rivalWordDone.width - stroke : 0
+		const total = doneW + this.rivalWord.width
 		const x = 1240 - total
 		this.rivalWordDone.setX(x)
-		this.rivalWord.setX(x + this.rivalWordDone.width)
+		this.rivalWord.setX(x + doneW)
 		this.rivalBox.setVisible(word.length > 0).setSize(total + 24, 30)
 	}
 
@@ -329,7 +332,7 @@ export class HordeHud {
 				this.track(
 					this.scene.add
 						.text(0, 0, '', {
-							fontFamily: 'Retro Font',
+							fontFamily: 'Silkscreen',
 							fontSize: '13px',
 							color: '#ffffff',
 						})
@@ -385,7 +388,7 @@ export class HordeHud {
 	toast(text: string, color: number): void {
 		const t = this.scene.add
 			.text(640, 128, text, {
-				fontFamily: 'Retro Font',
+				fontFamily: 'Silkscreen',
 				fontSize: '18px',
 				color: hex(color),
 				stroke: '#0a0818',

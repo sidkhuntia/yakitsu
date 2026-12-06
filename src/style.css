@@ -782,6 +782,27 @@ kbd {
 	background: #000;
 }
 
+/* Touch-only devices have no keyboard to type with. */
+.touch-note {
+	display: none;
+	margin-top: 22px;
+	padding: 10px 14px;
+	font-size: 20px;
+	color: #2a1a05;
+	background: var(--gold);
+	box-shadow: 0 0 0 3px #07060f;
+}
+
+@media (hover: none) and (pointer: coarse) {
+	.touch-note {
+		display: block;
+	}
+
+	.landing-hint {
+		display: none;
+	}
+}
+
 /* --- small screens --------------------------------------------------------- */
 
 @media (max-width: 960px) {

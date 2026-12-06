@@ -179,6 +179,7 @@ class WordTag extends Phaser.GameObjects.Container {
  */
 export class EnemyView extends Phaser.GameObjects.Container {
 	readonly enemyId: number
+	readonly lane: number
 	readonly sheet: SheetType
 	private readonly sprite: Phaser.GameObjects.Sprite
 	private readonly tag: WordTag
@@ -192,15 +193,24 @@ export class EnemyView extends Phaser.GameObjects.Container {
 	private shielded: boolean
 	private readonly kind: EnemyKind
 
-	constructor(scene: Phaser.Scene, enemy: Enemy, flagText?: string) {
+	private tagBaseY = 0
+	private tagLift = 0
+
+	constructor(
+		scene: Phaser.Scene,
+		enemy: Enemy,
+		laneScale: number,
+		flagText?: string,
+	) {
 		super(scene, 0, 0)
 		this.enemyId = enemy.id
+		this.lane = enemy.lane
 		this.kind = enemy.kind
 		this.sheet = sheetFor(enemy.kind, enemy.id)
 		const sent = enemy.origin === 'sent'
 		const accent = sent ? COLORS.sent : COLORS.wave
 
-		this.spriteScale = enemy.kind === 'swarm' ? 1.45 : 1.8
+		this.spriteScale = (enemy.kind === 'swarm' ? 1.45 : 1.8) * laneScale
 		this.shielded = enemy.shield > 0
 
 		this.sprite = scene.add
@@ -216,7 +226,8 @@ export class EnemyView extends Phaser.GameObjects.Container {
 		// 1.0 of scale. The tag floats just above the head.
 		const top = BODY_PX * this.spriteScale
 		this.tag = new WordTag(scene, enemy.word, accent)
-		this.tag.setPosition(0, -top - 16)
+		this.tagBaseY = -top - 16
+		this.tag.setPosition(0, this.tagBaseY)
 
 		this.ring = scene.add.graphics()
 		this.reticle = scene.add.graphics()
@@ -274,8 +285,8 @@ export class EnemyView extends Phaser.GameObjects.Container {
 	}
 
 	private drawReticle(): void {
-		const w = this.tag.tagWidth / 2 + 10
-		const top = -BODY_PX * this.spriteScale - 34
+		const w = (this.tag.tagWidth * this.tag.scaleX) / 2 + 10
+		const top = this.tagBaseY - this.tagLift - 18
 		const bottom = 14
 		const c = 9
 		this.reticle.clear().lineStyle(2, COLORS.wave, 1)
@@ -296,6 +307,22 @@ export class EnemyView extends Phaser.GameObjects.Container {
 		}
 	}
 
+	/** Raise the word tag, so it clears a neighbour's tag in the same lane. */
+	setTagLift(px: number): void {
+		if (px === this.tagLift) return
+		this.tagLift = px
+		this.tag.setY(this.tagBaseY - px)
+		if (this.locked) this.drawReticle()
+	}
+
+	get tagLiftPx(): number {
+		return this.tagLift
+	}
+
+	get tagSpan(): number {
+		return this.tag.tagWidth
+	}
+
 	/** World position of the monster's feet. */
 	place(x: number, y: number): void {
 		this.setPosition(x, y)
@@ -305,6 +332,7 @@ export class EnemyView extends Phaser.GameObjects.Container {
 		this.locked = locked
 		this.reticle.setVisible(locked)
 		this.setDepth(locked ? 12 : 10)
+		this.tag.setScale(locked ? 1.2 : 1)
 		if (locked) {
 			this.drawReticle()
 			this.scene.tweens.add({

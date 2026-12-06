@@ -1,47 +1,19 @@
 import Phaser from 'phaser'
-import type { CharState } from '../typingEngine'
 import type { SendKind } from '../versus/sendRules'
 import { VERSUS } from '../tuning'
-import { bodyFont } from '../font'
 import { COLORS } from './EnemyView'
+import { ensureTextures } from '../scenery/Scenery'
 
-export interface HordeLayout {
-	versus: boolean
-	/** Width of the player's own board. */
-	boardW: number
-	lanesTop: number
-	laneH: number
-	/** Top of the lower panels. */
-	panelTop: number
-}
-
-export const LAYOUT_SOLO: HordeLayout = {
-	versus: false,
-	boardW: 1280,
-	lanesTop: 62,
-	laneH: 104,
-	panelTop: 484,
-}
-
-export const LAYOUT_VERSUS: HordeLayout = {
-	versus: true,
-	boardW: 900,
-	lanesTop: 62,
-	laneH: 104,
-	panelTop: 484,
-}
-
-const MUTED = '#a3aedb'
-const PANEL = 0x131a33
-const PANEL_EDGE = 0x2c3a70
+const MUTED = '#a59bd0'
 const DEPTH = 40
+const BAND_H = 70
 
 const hex = (c: number): string => `#${c.toString(16).padStart(6, '0')}`
 
-const SEND_LABEL: Record<SendKind, string> = {
-	swarm: 'SWARM',
-	shield: 'SHIELD',
-	scramble: 'SCRAMBLE',
+const SEND_GLYPH: Record<SendKind, string> = {
+	swarm: 'S',
+	shield: 'H',
+	scramble: 'X',
 }
 
 export interface InboundChip {
@@ -49,137 +21,57 @@ export interface InboundChip {
 	msLeft: number
 }
 
-/**
- * A word drawn letter by letter so each character can be coloured as it is
- * typed. Rebuilt only when the word changes, recoloured otherwise.
- */
-class WordLine extends Phaser.GameObjects.Container {
-	private chars: Phaser.GameObjects.Text[] = []
-	private widths: number[] = []
-	private word = ''
-	private readonly caret: Phaser.GameObjects.Rectangle
-
-	constructor(
-		scene: Phaser.Scene,
-		x: number,
-		y: number,
-		private readonly size: number,
-		private readonly typedColor: string,
-		caretColor: number,
-	) {
-		super(scene, x, y)
-		this.caret = scene.add
-			.rectangle(0, size * 0.78, 10, Math.max(3, size / 14), caretColor)
-			.setOrigin(0, 0.5)
-			.setVisible(false)
-		this.add(this.caret)
-		scene.add.existing(this)
-	}
-
-	set(
-		word: string,
-		caret: number,
-		states: readonly CharState[] | null,
-		showCaret: boolean,
-	): void {
-		if (word !== this.word) this.rebuild(word)
-		this.chars.forEach((t, i) => {
-			const s = states ? states[i] : i < caret ? 'correct' : 'pending'
-			t.setColor(
-				s === 'correct'
-					? this.typedColor
-					: s === 'wrong'
-						? '#ff5252'
-						: '#ffffff',
-			)
-		})
-		const on = showCaret && caret < this.word.length
-		this.caret.setVisible(on)
-		if (on) {
-			const before = this.widths
-				.slice(0, caret)
-				.reduce((a, b) => a + b, 0)
-			this.caret.setPosition(before, this.size * 0.78)
-			this.caret.setSize(this.widths[caret] - 2, this.caret.height)
-		}
-	}
-
-	private rebuild(word: string): void {
-		this.word = word
-		for (const c of this.chars) c.destroy()
-		this.chars = []
-		this.widths = []
-		const style = {
-			fontFamily: bodyFont(),
-			fontSize: `${this.size}px`,
-			color: '#ffffff',
-		}
-		let x = 0
-		for (const ch of word) {
-			const t = this.scene.add.text(x, 0, ch, style).setOrigin(0, 0.5)
-			this.chars.push(t)
-			this.widths.push(t.width + 2)
-			x += t.width + 2
-		}
-		this.add(this.chars)
-	}
-
-	get pixelWidth(): number {
-		return this.widths.reduce((a, b) => a + b, 0)
-	}
+export interface HudOptions {
+	versus: boolean
+	maxLives: number
+	opponentName: string
+	/** Solo: the best score to beat, shown dino-style as HI. */
+	best: number
 }
 
+const pad = (n: number): string =>
+	String(Math.max(0, Math.floor(n))).padStart(6, '0')
+
 /**
- * Everything drawn around the lanes: lives, score, the target word, send
- * charge, the inbound queue, the rival's panel and the live feed.
+ * The thin band of chrome over the arena.
+ *
+ * Solo reads like an arcade cabinet: hearts on the left, HI and score on the
+ * right. Versus mirrors the two players across the band, with the send charge
+ * between them and the rival's incoming attacks queued under their name.
  */
 export class HordeHud {
 	private readonly objs: Phaser.GameObjects.GameObject[] = []
-	private readonly lifePips: Phaser.GameObjects.Rectangle[] = []
-	private readonly rivalPips: Phaser.GameObjects.Rectangle[] = []
+	private readonly hearts: Phaser.GameObjects.Image[] = []
+	private readonly rivalHearts: Phaser.GameObjects.Image[] = []
+	private readonly pips: Phaser.GameObjects.Graphics
 	private readonly score: Phaser.GameObjects.Text
+	private readonly hi?: Phaser.GameObjects.Text
 	private readonly clock: Phaser.GameObjects.Text
 	private readonly comboT: Phaser.GameObjects.Text
 	private readonly wpmT: Phaser.GameObjects.Text
-	private readonly accT: Phaser.GameObjects.Text
-	private readonly targetLabel: Phaser.GameObjects.Text
-	private readonly hint: Phaser.GameObjects.Text
-	private readonly big: WordLine
-	private chargeFill?: Phaser.GameObjects.Rectangle
-	private chargeLabel?: Phaser.GameObjects.Text
-	private chargeNext?: Phaser.GameObjects.Text
-
-	private inboundBg?: Phaser.GameObjects.Rectangle
-	private inboundChips: Phaser.GameObjects.GameObject[] = []
-
-	private rivalWord?: WordLine
-	private rivalLane?: Phaser.GameObjects.Text
-	private rivalWpm?: Phaser.GameObjects.Text
-	private rivalStats?: Phaser.GameObjects.Text
-	private rivalPanel?: Phaser.GameObjects.Rectangle
-	private feedLines: Phaser.GameObjects.Text[] = []
-	private feedItems: { text: string; color: string }[] = []
+	private readonly levelT?: Phaser.GameObjects.Text
+	private readonly chargeT?: Phaser.GameObjects.Text
+	private readonly rivalWpm?: Phaser.GameObjects.Text
+	private readonly rivalWord?: Phaser.GameObjects.Text
+	private readonly rivalWordDone?: Phaser.GameObjects.Text
+	private readonly rivalBox?: Phaser.GameObjects.Rectangle
+	private readonly inbound: Phaser.GameObjects.Graphics
+	private readonly inboundGlyphs: Phaser.GameObjects.Text[] = []
+	private readonly hintT: Phaser.GameObjects.Text
+	private readonly toasts: Phaser.GameObjects.Text[] = []
 
 	private shownScore = 0
 	private targetScore = 0
+	private best: number
+	private beatBest = false
 
 	constructor(
 		private readonly scene: Phaser.Scene,
-		private readonly layout: HordeLayout,
-		opts: {
-			maxLives: number
-			label: string
-			accent: number
-			opponentName: string
-			roomCode?: string
-		},
+		private readonly opts: HudOptions,
 	) {
-		const L = layout
-		const font = (size: number, color = '#ffffff') => ({
-			fontFamily: 'Retro Font',
-			fontSize: `${size}px`,
-			color,
-		})
+		ensureTextures(scene)
+		this.best = opts.best
+		const add = scene.add
 		const text = (
 			x: number,
 			y: number,
@@ -187,95 +79,110 @@ export class HordeHud {
 			size: number,
 			color = '#ffffff',
 			ox = 0,
-			oy = 0,
+			oy = 0.5,
 		): Phaser.GameObjects.Text =>
 			this.track(
-				scene.add
-					.text(x, y, s, font(size, color))
+				add
+					.text(x, y, s, {
+						fontFamily: 'Retro Font',
+						fontSize: `${size}px`,
+						color,
+						stroke: '#0a0818',
+						strokeThickness: Math.max(3, Math.round(size / 6)),
+					})
 					.setOrigin(ox, oy)
 					.setDepth(DEPTH),
 			)
 
-		// ---- top bar
-		this.track(
-			scene.add
-				.rectangle(0, 0, 1280, L.lanesTop - 6, 0x080c1a, 0.88)
-				.setOrigin(0)
-				.setDepth(DEPTH - 1),
+		const band = this.track(add.graphics().setDepth(DEPTH - 1))
+		band.fillGradientStyle(
+			0x07060f,
+			0x07060f,
+			0x07060f,
+			0x07060f,
+			0.85,
+			0.85,
+			0,
+			0,
 		)
-		text(20, 28, 'YOU', 16, hex(COLORS.wave), 0, 0.5)
+		band.fillRect(0, 0, 1280, BAND_H + 24)
+
+		const v = opts.versus
+		if (v) text(28, 20, 'YOU', 14, hex(COLORS.wave), 0)
+		const heartsY = v ? 46 : 34
 		for (let i = 0; i < opts.maxLives; i++) {
-			this.lifePips.push(
+			this.hearts.push(
 				this.track(
-					scene.add
-						.rectangle(84 + i * 22, 28, 16, 16, COLORS.bad)
+					add
+						.image(36 + i * 24, heartsY, 'sc_heart')
+						.setScale(2)
 						.setDepth(DEPTH),
 				),
 			)
 		}
-		this.score = text(
-			84 + opts.maxLives * 22 + 20,
-			28,
-			'0',
-			20,
-			'#ffffff',
-			0,
-			0.5,
-		)
-		this.clock = text(L.boardW / 2, 28, '00:00', 16, MUTED, 0.5, 0.5)
-		text(
-			L.versus ? 1264 : L.boardW - 16,
-			28,
-			L.versus && opts.roomCode
-				? `${opts.roomCode}  ·  ${opts.label}`
-				: opts.label,
-			13,
-			hex(opts.accent),
-			1,
-			0.5,
-		)
+		const afterHearts = 36 + opts.maxLives * 24 + 6
 
-		// ---- target panel
-		const panelH = 708 - L.panelTop
-		const panelW = L.boardW - 24
-		this.track(
-			scene.add
-				.rectangle(12, L.panelTop, panelW, panelH, PANEL, 0.96)
-				.setOrigin(0)
-				.setStrokeStyle(3, PANEL_EDGE)
-				.setDepth(DEPTH - 1),
-		)
-		this.targetLabel = text(32, L.panelTop + 20, '', 12, MUTED)
-		this.big = new WordLine(
-			scene,
-			32,
-			L.panelTop + 72,
-			58,
-			'#00e676',
-			COLORS.wave,
-		).setDepth(DEPTH)
-		this.track(this.big)
-		this.hint = text(32, L.panelTop + 72, '', 16, MUTED, 0, 0.5)
-
-		const sx = L.boardW - 40
-		for (const [i, label] of ['COMBO', 'WPM', 'ACC'].entries()) {
-			text(sx - (2 - i) * 100, L.panelTop + 20, label, 11, MUTED, 1)
-		}
-		this.comboT = text(sx - 200, L.panelTop + 38, 'x0', 26, '#ffb300', 1)
-		this.wpmT = text(sx - 100, L.panelTop + 38, '0', 26, '#ffffff', 1)
-		this.accT = text(sx, L.panelTop + 38, '100%', 26, '#ffffff', 1)
-
-		if (L.versus) this.buildCharge()
-		else
-			text(
-				32,
-				L.panelTop + panelH - 26,
-				'Type the first letter of any monster to lock it.  Backspace fixes a typo.  Esc pauses.',
-				13,
-				MUTED,
+		if (v) {
+			this.score = text(afterHearts, heartsY, '0', 18, '#ffffff', 0)
+			this.clock = text(640, 20, '00:00', 14, MUTED, 0.5)
+			this.chargeT = text(640, 66, '', 11, MUTED, 0.5)
+			this.comboT = text(
+				afterHearts + 120,
+				heartsY,
+				'',
+				16,
+				hex(COLORS.gold),
+				0,
 			)
+			this.wpmT = text(28, 76, '', 11, MUTED, 0)
+		} else {
+			this.hi = text(1252 - 150, 34, `HI ${pad(opts.best)}`, 22, MUTED, 1)
+			this.score = text(1252, 34, pad(0), 22, '#ffffff', 1)
+			this.clock = text(640, 22, '', 12, MUTED, 0.5)
+			this.levelT = text(
+				afterHearts + 8,
+				heartsY,
+				'PACE 22 WPM',
+				14,
+				MUTED,
+				0,
+			)
+			this.comboT = text(640, 40, '', 22, hex(COLORS.gold), 0.5)
+			this.wpmT = text(1252, 62, '', 12, MUTED, 1)
+		}
 
-		if (L.versus) this.buildVersusPanels(opts.opponentName)
+		this.pips = this.track(add.graphics().setDepth(DEPTH))
+
+		if (v) {
+			const name = opts.opponentName.toUpperCase().slice(0, 12)
+			text(1252, 20, name, 14, hex(COLORS.gold), 1)
+			const n = opts.maxLives
+			for (let i = 0; i < n; i++) {
+				this.rivalHearts.push(
+					this.track(
+						add
+							.image(1244 - (n - 1 - i) * 24, 46, 'sc_heart')
+							.setScale(2)
+							.setDepth(DEPTH),
+					),
+				)
+			}
+			this.rivalWpm = text(1244 - n * 24 - 6, 46, '', 12, MUTED, 1)
+
+			this.rivalBox = this.track(
+				add
+					.rectangle(1252, 92, 10, 30, 0x0a0818, 0.7)
+					.setOrigin(1, 0.5)
+					.setStrokeStyle(2, COLORS.gold, 0.5)
+					.setDepth(DEPTH - 1)
+					.setVisible(false),
+			)
+			this.rivalWordDone = text(0, 92, '', 16, hex(COLORS.gold), 0)
+			this.rivalWord = text(0, 92, '', 16, '#d8d2f0', 0)
+		}
+
+		this.inbound = this.track(add.graphics().setDepth(DEPTH))
+		this.hintT = text(640, 700, '', 13, MUTED, 0.5)
 		this.setLives(opts.maxLives)
 	}
 
@@ -284,213 +191,19 @@ export class HordeHud {
 		return o
 	}
 
-	// -------------------------------------------------------- versus panels
-
-	private buildCharge(): void {
-		const L = this.layout
-		const y = L.panelTop + 140
-		const w = L.boardW - 24 - 40
-		this.chargeLabel = this.track(
-			this.scene.add
-				.text(32, y, '', {
-					fontFamily: 'Retro Font',
-					fontSize: '12px',
-					color: MUTED,
-				})
-				.setDepth(DEPTH),
-		)
-		this.chargeNext = this.track(
-			this.scene.add
-				.text(32 + w, y, '', {
-					fontFamily: 'Retro Font',
-					fontSize: '12px',
-					color: hex(COLORS.wave),
-				})
-				.setOrigin(1, 0)
-				.setDepth(DEPTH),
-		)
-		this.track(
-			this.scene.add
-				.rectangle(32, y + 26, w, 16, COLORS.ink)
-				.setOrigin(0)
-				.setStrokeStyle(2, PANEL_EDGE)
-				.setDepth(DEPTH),
-		)
-		this.chargeFill = this.track(
-			this.scene.add
-				.rectangle(34, y + 28, 0, 12, COLORS.wave)
-				.setOrigin(0)
-				.setDepth(DEPTH),
-		)
-		this.track(
-			this.scene.add
-				.text(
-					32,
-					L.panelTop + 194,
-					'Flawless 4+ letter word = SWARM    5 flawless in a row = SHIELD    8+ letters = SCRAMBLE',
-					{
-						fontFamily: 'Retro Font',
-						fontSize: '12px',
-						color: MUTED,
-					},
-				)
-				.setDepth(DEPTH),
-		)
-	}
-
-	private buildVersusPanels(opponent: string): void {
-		const L = this.layout
-		const x = L.boardW + 4
-		const w = 1280 - x - 12
-		const laneBottom = L.lanesTop + L.laneH * VERSUS.lanes
-		const add = this.scene.add
-
-		// Inbound strip, on the right edge of the player's board.
-		this.inboundBg = this.track(
-			add
-				.rectangle(
-					L.boardW - 116,
-					L.lanesTop,
-					116,
-					laneBottom - L.lanesTop,
-					PANEL,
-					0.9,
-				)
-				.setOrigin(0)
-				.setStrokeStyle(2, PANEL_EDGE)
-				.setDepth(DEPTH - 2),
-		)
-		this.track(
-			add
-				.text(L.boardW - 58, L.lanesTop + 10, 'INBOUND', {
-					fontFamily: 'Retro Font',
-					fontSize: '12px',
-					color: hex(COLORS.sent),
-				})
-				.setOrigin(0.5, 0)
-				.setDepth(DEPTH),
-		)
-
-		// Rival panel.
-		this.rivalPanel = this.track(
-			add
-				.rectangle(
-					x,
-					L.lanesTop,
-					w,
-					laneBottom - L.lanesTop,
-					PANEL,
-					0.96,
-				)
-				.setOrigin(0)
-				.setStrokeStyle(3, COLORS.gold)
-				.setDepth(DEPTH - 1),
-		)
-		this.track(
-			add
-				.text(x + 16, L.lanesTop + 16, opponent.toUpperCase(), {
-					fontFamily: 'Retro Font',
-					fontSize: '18px',
-					color: hex(COLORS.gold),
-				})
-				.setDepth(DEPTH),
-		)
-		this.rivalWpm = this.track(
-			add
-				.text(x + w - 16, L.lanesTop + 20, '', {
-					fontFamily: 'Retro Font',
-					fontSize: '13px',
-					color: MUTED,
-				})
-				.setOrigin(1, 0)
-				.setDepth(DEPTH),
-		)
-		this.track(
-			add
-				.text(x + 16, L.lanesTop + 96, 'IS TYPING', {
-					fontFamily: 'Retro Font',
-					fontSize: '11px',
-					color: MUTED,
-				})
-				.setDepth(DEPTH),
-		)
-		this.rivalLane = this.track(
-			add
-				.text(x + w - 16, L.lanesTop + 96, '', {
-					fontFamily: 'Retro Font',
-					fontSize: '11px',
-					color: MUTED,
-				})
-				.setOrigin(1, 0)
-				.setDepth(DEPTH),
-		)
-		this.rivalWord = new WordLine(
-			this.scene,
-			x + 16,
-			L.lanesTop + 148,
-			36,
-			hex(COLORS.gold),
-			COLORS.gold,
-		).setDepth(DEPTH)
-		this.track(this.rivalWord)
-		this.rivalStats = this.track(
-			add
-				.text(x + 16, laneBottom - 30, '', {
-					fontFamily: 'Retro Font',
-					fontSize: '12px',
-					color: MUTED,
-				})
-				.setDepth(DEPTH),
-		)
-
-		// Live feed.
-		const fy = L.panelTop
-		this.track(
-			add
-				.rectangle(x, fy, w, 708 - fy, PANEL, 0.96)
-				.setOrigin(0)
-				.setStrokeStyle(3, PANEL_EDGE)
-				.setDepth(DEPTH - 1),
-		)
-		this.track(
-			add
-				.text(x + 16, fy + 16, 'LIVE FEED', {
-					fontFamily: 'Retro Font',
-					fontSize: '12px',
-					color: MUTED,
-				})
-				.setDepth(DEPTH),
-		)
-		for (let i = 0; i < 6; i++) {
-			this.feedLines.push(
-				this.track(
-					add
-						.text(x + 16, fy + 46 + i * 34, '', {
-							fontFamily: 'Retro Font',
-							fontSize: '13px',
-							color: '#ffffff',
-							wordWrap: { width: w - 32 },
-						})
-						.setDepth(DEPTH),
-				),
-			)
-		}
-		this.setRivalLives(0, 0)
-	}
-
-	// --------------------------------------------------------------- setters
+	// --------------------------------------------------------------- player
 
 	setLives(n: number): void {
-		this.lifePips.forEach((p, i) =>
-			p.setFillStyle(i < n ? COLORS.bad : PANEL_EDGE),
+		this.hearts.forEach((h, i) =>
+			h.setTexture(i < n ? 'sc_heart' : 'sc_heart_empty'),
 		)
 	}
 
 	punchLives(): void {
 		this.scene.tweens.add({
-			targets: this.lifePips,
-			scale: { from: 1.7, to: 1 },
-			duration: 260,
+			targets: this.hearts,
+			scale: { from: 3.2, to: 2 },
+			duration: 300,
 			ease: 'Back.easeOut',
 		})
 	}
@@ -506,234 +219,244 @@ export class HordeHud {
 		)
 	}
 
+	/** Endless: the speed the wave currently demands. */
+	setPace(wpm: number): void {
+		this.levelT?.setText(`PACE ${wpm} WPM`)
+	}
+
 	setStats(combo: number, wpm: number, acc: number): void {
-		this.comboT.setText(`x${combo}`)
-		this.wpmT.setText(String(wpm))
-		this.accT.setText(`${acc}%`)
+		this.comboT.setText(combo >= 2 ? `x${combo} COMBO` : '')
+		this.wpmT.setText(wpm > 0 ? `${wpm} WPM  ·  ${acc}%` : '')
 	}
 
 	punchCombo(): void {
 		this.scene.tweens.add({
 			targets: this.comboT,
-			scale: { from: 1.35, to: 1 },
-			duration: 200,
+			scale: { from: 1.4, to: 1 },
+			duration: 220,
 			ease: 'Back.easeOut',
 		})
 	}
 
-	/** Show what the player is currently typing, or a prompt when idle. */
-	setTarget(
-		word: string | null,
-		caret: number,
-		states: readonly CharState[] | null,
-		lane: number,
-	): void {
-		if (!word) {
-			this.targetLabel.setText('NO TARGET')
-			this.big.setVisible(false)
-			this.hint
-				.setText('Type the first letter of a monster to lock it')
-				.setVisible(true)
-			return
-		}
-		this.targetLabel.setText(`TARGET LOCKED  ·  LANE ${lane + 1}`)
-		this.hint.setVisible(false)
-		this.big.setVisible(true)
-		this.big.set(word, caret, states, true)
-	}
-
-	/** Charge toward the next shield: the flawless streak within a cycle of N. */
+	/** Five pips toward the next shield; the last one glows when it is next. */
 	setCharge(streak: number): void {
-		if (!this.chargeFill || !this.chargeLabel || !this.chargeNext) return
+		if (!this.opts.versus || !this.chargeT) return
 		const n = VERSUS.chainForShield
 		const into = streak % n
-		this.chargeLabel.setText(
-			`SEND CHARGE  ·  ${into} of ${n} flawless words`,
-		)
-		this.chargeNext.setText(
-			into === n - 1 ? 'next flawless: SHIELD' : 'next flawless: SWARM',
-		)
-		const full = this.layout.boardW - 24 - 40 - 4
-		this.scene.tweens.add({
-			targets: this.chargeFill,
-			width: (into / n) * full,
-			duration: 140,
-		})
-	}
-
-	/** Redraw the inbound queue. Cheap: at most a handful of chips. */
-	setInbound(items: InboundChip[]): void {
-		if (!this.inboundBg) return
-		for (const o of this.inboundChips) o.destroy()
-		this.inboundChips = []
-		const L = this.layout
-		const x = L.boardW - 110
-		items.slice(0, 4).forEach((it, i) => {
-			const y = L.lanesTop + 38 + i * 84
-			const frac = Math.max(
-				0,
-				Math.min(1, it.msLeft / VERSUS.inboundDelayMs),
-			)
-			const add = this.scene.add
-			this.inboundChips.push(
-				add
-					.rectangle(x, y, 104, 74, COLORS.ink, 0.9)
-					.setOrigin(0)
-					.setStrokeStyle(2, COLORS.sent)
-					.setDepth(DEPTH),
-				add
-					.text(x + 8, y + 8, SEND_LABEL[it.kind], {
-						fontFamily: 'Retro Font',
-						fontSize: '13px',
-						color: '#ffffff',
-					})
-					.setDepth(DEPTH),
-				add
-					.text(x + 8, y + 30, `${(it.msLeft / 1000).toFixed(1)}s`, {
-						fontFamily: 'Retro Font',
-						fontSize: '12px',
-						color: MUTED,
-					})
-					.setDepth(DEPTH),
-				add
-					.rectangle(x + 8, y + 54, 88, 6, PANEL_EDGE)
-					.setOrigin(0)
-					.setDepth(DEPTH),
-				add
-					.rectangle(x + 8, y + 54, 88 * frac, 6, COLORS.sent)
-					.setOrigin(0)
-					.setDepth(DEPTH),
-			)
-		})
-		if (items.length > 4) {
-			this.inboundChips.push(
-				this.scene.add
-					.text(
-						L.boardW - 58,
-						L.lanesTop + 38 + 4 * 84 - 6,
-						`+${items.length - 4} more`,
-						{
-							fontFamily: 'Retro Font',
-							fontSize: '11px',
-							color: hex(COLORS.sent),
-						},
-					)
-					.setOrigin(0.5, 0)
-					.setDepth(DEPTH),
-			)
+		const g = this.pips.clear()
+		const size = 14
+		const gap = 10
+		const x0 = 640 - (n * size + (n - 1) * gap) / 2
+		for (let i = 0; i < n; i++) {
+			const cx = x0 + i * (size + gap) + size / 2
+			const cy = 44
+			const filled = i < into
+			const next = i === into
+			g.fillStyle(filled ? COLORS.wave : 0x241d3d, 1)
+			g.lineStyle(2, next ? COLORS.sent : filled ? 0xffffff : 0x4a4566, 1)
+			g.beginPath()
+			g.moveTo(cx, cy - size / 2)
+			g.lineTo(cx + size / 2, cy)
+			g.lineTo(cx, cy + size / 2)
+			g.lineTo(cx - size / 2, cy)
+			g.closePath()
+			g.fillPath()
+			g.strokePath()
 		}
+		this.chargeT.setText(
+			into === n - 1
+				? 'NEXT FLAWLESS SENDS A SHIELD'
+				: 'FLAWLESS WORDS ATTACK',
+		)
+		this.chargeT.setColor(into === n - 1 ? hex(COLORS.sent) : MUTED)
 	}
 
 	// ---------------------------------------------------------------- rival
 
-	setRivalLives(n: number, max: number): void {
-		const L = this.layout
-		const x = L.boardW + 4 + 16
-		if (this.rivalPips.length !== max) {
-			for (const p of this.rivalPips) p.destroy()
-			this.rivalPips.length = 0
-			for (let i = 0; i < max; i++) {
-				this.rivalPips.push(
-					this.track(
-						this.scene.add
-							.rectangle(
-								x + i * 20,
-								L.lanesTop + 56,
-								14,
-								14,
-								COLORS.bad,
-							)
-							.setOrigin(0)
-							.setDepth(DEPTH),
-					),
-				)
-			}
-		}
-		this.rivalPips.forEach((p, i) =>
-			p.setFillStyle(i < n ? COLORS.bad : PANEL_EDGE),
+	setRivalLives(n: number): void {
+		this.rivalHearts.forEach((h, i) =>
+			h.setTexture(i < n ? 'sc_heart' : 'sc_heart_empty'),
 		)
 	}
 
-	setRivalTyping(word: string, caret: number, lane: number): void {
-		if (!this.rivalWord || !this.rivalLane) return
-		this.rivalLane.setText(lane >= 0 ? `LANE ${lane + 1}` : '')
-		this.rivalWord.set(word, caret, null, false)
+	setRivalTyping(word: string, caret: number): void {
+		if (!this.rivalWord || !this.rivalWordDone || !this.rivalBox) return
+		const done = word.slice(0, caret)
+		const rest = word.slice(caret)
+		this.rivalWordDone.setText(done)
+		this.rivalWord.setText(rest)
+		const total = this.rivalWordDone.width + this.rivalWord.width
+		const x = 1240 - total
+		this.rivalWordDone.setX(x)
+		this.rivalWord.setX(x + this.rivalWordDone.width)
+		this.rivalBox.setVisible(word.length > 0).setSize(total + 24, 30)
 	}
 
 	setRivalWpm(wpm: number): void {
-		this.rivalWpm?.setText(wpm > 0 ? `~${wpm} WPM` : '')
+		this.rivalWpm?.setText(wpm > 0 ? `${wpm} WPM` : '')
 	}
 
-	setRivalStats(sent: number, blocked: number): void {
-		this.rivalStats?.setText(`SENT ${sent}   ·   YOU BLOCKED ${blocked}`)
-	}
-
-	/** Where the player's projectiles should land. */
+	/** Where the player's attacks land: the rival's hearts. */
 	get rivalAnchor(): { x: number; y: number } {
-		const L = this.layout
-		return { x: L.boardW + 4 + 176, y: L.lanesTop + 160 }
+		return { x: 1200, y: 46 }
 	}
 
-	/** Where the rival's projectiles should appear from. */
-	get inboundAnchor(): { x: number; y: number } {
-		const L = this.layout
-		return { x: L.boardW - 58, y: L.lanesTop + 40 }
+	/** Where the n-th queued inbound attack waits. */
+	inboundAnchor(i = 0): { x: number; y: number } {
+		return { x: 1232 - i * 40, y: 138 }
 	}
 
 	pulseRival(color: number): void {
-		const panel = this.rivalPanel
-		if (!panel) return
-		panel.setStrokeStyle(3, color)
-		this.scene.time.delayedCall(220, () =>
-			panel.setStrokeStyle(3, COLORS.gold),
-		)
+		const targets = this.rivalHearts
 		this.scene.tweens.add({
-			targets: panel,
-			alpha: { from: 0.7, to: 1 },
-			duration: 220,
+			targets,
+			scale: { from: 3, to: 2 },
+			duration: 260,
+			ease: 'Back.easeOut',
+		})
+		for (const h of targets) {
+			h.setTint(color)
+			this.scene.time.delayedCall(240, () => h.clearTint())
+		}
+	}
+
+	/** The queue of attacks on their way in, each with a countdown ring. */
+	setInbound(items: InboundChip[]): void {
+		const g = this.inbound.clear()
+		const shown = items.slice(0, 6)
+		while (this.inboundGlyphs.length < shown.length) {
+			this.inboundGlyphs.push(
+				this.track(
+					this.scene.add
+						.text(0, 0, '', {
+							fontFamily: 'Retro Font',
+							fontSize: '13px',
+							color: '#ffffff',
+						})
+						.setOrigin(0.5)
+						.setDepth(DEPTH + 1),
+				),
+			)
+		}
+		this.inboundGlyphs.forEach((t, i) => t.setVisible(i < shown.length))
+		shown.forEach((it, i) => {
+			const { x, y } = this.inboundAnchor(i)
+			const frac = Math.max(
+				0,
+				Math.min(1, it.msLeft / VERSUS.inboundDelayMs),
+			)
+			g.fillStyle(COLORS.sent, 0.25)
+			g.fillCircle(x, y, 18)
+			g.fillStyle(0x1a0b20, 1)
+			g.fillCircle(x, y, 13)
+			g.lineStyle(3, COLORS.sent, 1)
+			g.beginPath()
+			g.arc(
+				x,
+				y,
+				15,
+				-Math.PI / 2,
+				-Math.PI / 2 + Math.PI * 2 * frac,
+				false,
+			)
+			g.strokePath()
+			this.inboundGlyphs[i]
+				.setPosition(x, y + 1)
+				.setText(SEND_GLYPH[it.kind])
+		})
+		if (items.length > 0 && this.opts.versus) {
+			const last = this.inboundAnchor(Math.min(items.length, 6))
+			g.fillStyle(COLORS.sent, 1)
+			// A small arrow pointing down into the field: these are coming.
+			g.fillTriangle(
+				last.x + 8,
+				last.y - 6,
+				last.x + 16,
+				last.y - 6,
+				last.x + 12,
+				last.y,
+			)
+		}
+	}
+
+	// -------------------------------------------------------------- messages
+
+	/** A short message that rises from under the band and fades. */
+	toast(text: string, color: number): void {
+		const t = this.scene.add
+			.text(640, 128, text, {
+				fontFamily: 'Retro Font',
+				fontSize: '18px',
+				color: hex(color),
+				stroke: '#0a0818',
+				strokeThickness: 4,
+			})
+			.setOrigin(0.5)
+			.setDepth(DEPTH + 2)
+		for (const o of this.toasts) o.y += 26
+		this.toasts.unshift(t)
+		this.scene.tweens.add({
+			targets: t,
+			scale: { from: 1.3, to: 1 },
+			duration: 180,
+			ease: 'Back.easeOut',
+		})
+		this.scene.tweens.add({
+			targets: t,
+			alpha: 0,
+			delay: 1500,
+			duration: 400,
+			onComplete: () => {
+				this.toasts.splice(this.toasts.indexOf(t), 1)
+				t.destroy()
+			},
 		})
 	}
 
-	feed(text: string, color: number): void {
-		this.feedItems.unshift({ text, color: hex(color) })
-		this.feedItems.length = Math.min(
-			this.feedItems.length,
-			this.feedLines.length,
-		)
-		this.feedLines.forEach((l, i) => {
-			const it = this.feedItems[i]
-			l.setText(it?.text ?? '')
-			l.setColor(it?.color ?? '#ffffff')
-			l.setAlpha(1 - i * 0.12)
-		})
+	hint(text: string | null): void {
+		if (text === null) {
+			this.scene.tweens.add({
+				targets: this.hintT,
+				alpha: 0,
+				duration: 500,
+			})
+			return
+		}
+		this.hintT.setText(text).setAlpha(1)
 	}
 
 	// -------------------------------------------------------------- per frame
 
 	update(deltaMs: number): void {
-		if (this.shownScore !== this.targetScore) {
-			const step = Math.max(
-				1,
-				Math.ceil(
-					(this.targetScore - this.shownScore) *
-						Math.min(1, deltaMs / 120),
-				),
-			)
-			this.shownScore = Math.min(this.targetScore, this.shownScore + step)
+		if (this.shownScore === this.targetScore) return
+		const step = Math.max(
+			1,
+			Math.ceil(
+				(this.targetScore - this.shownScore) *
+					Math.min(1, deltaMs / 120),
+			),
+		)
+		this.shownScore = Math.min(this.targetScore, this.shownScore + step)
+		if (this.opts.versus) {
 			this.score.setText(this.shownScore.toLocaleString())
+			return
 		}
-	}
-
-	setVisible(v: boolean): void {
-		for (const o of this.objs) {
-			;(o as unknown as { setVisible(v: boolean): void }).setVisible(v)
+		this.score.setText(pad(this.shownScore))
+		if (this.shownScore > this.best && this.best > 0 && !this.beatBest) {
+			this.beatBest = true
+			this.toast('NEW HIGH SCORE!', COLORS.gold)
+			this.hi?.setColor(hex(COLORS.gold))
+		}
+		if (this.beatBest) {
+			this.best = this.shownScore
+			this.hi?.setText(`HI ${pad(this.best)}`)
 		}
 	}
 
 	destroy(): void {
 		for (const o of this.objs) o.destroy()
-		for (const o of this.inboundChips) o.destroy()
+		for (const t of this.toasts) t.destroy()
 		this.objs.length = 0
-		this.inboundChips = []
+		this.toasts.length = 0
 	}
 }

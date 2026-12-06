@@ -3,11 +3,11 @@
 	<head>
 		<meta charset="UTF-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
-		<title>Yakitsku — Typing Runner</title>
+		<title>Yakitsku — a typing duel at the moonlit shrine</title>
 		<link rel="icon" href="/favicon.png" type="image/png" />
 		<meta
 			name="description"
-			content="A pixel-art endless runner where typing words is your weapon. Beat the monster, beat your score." />
+			content="A pixel-art typing game. Hold the shrine in Endless, or duel a friend live." />
 		<meta name="author" content="Siddhartha Khuntia" />
 		<meta property="og:title" content="Yakitsku - Typing Game" />
 		<meta
@@ -28,67 +28,96 @@
 			rel="stylesheet" />
 	</head>
 	<body>
-		<!-- Landing Screen -->
-		<div class="landing-screen" id="landing-screen">
-			<h1 class="game-title">Yakitsku</h1>
-			<p class="game-subtitle">
-				Type the word to strike. Every correct key shoves the monster
-				back — mistype and it closes in.
-			</p>
-
-			<div class="high-score-display" id="high-score-display">
-				<span class="high-score-label">Best Score:</span>
-				<span class="high-score-value" id="high-score-value">0</span>
-			</div>
-
-			<div class="menu-container">
-				<div class="menu-section">
-					<h2 class="section-title">Menu</h2>
-					<button class="menu-button" id="start-game-btn">
-						▶ Start Game
-					</button>
-					<button class="menu-button tertiary" id="horde-btn">
-						⚔ Horde (solo)
-					</button>
-					<button class="menu-button" id="friend-btn">
-						⚔ Play a Friend
-					</button>
-					<button class="menu-button tertiary" id="bot-btn">
-						⚔ Practice vs Bot
-					</button>
-					<button class="menu-button tertiary" id="how-to-play-btn">
-						📖 How to Play
-					</button>
-					<button class="menu-button tertiary" id="settings-btn">
-						⚙ Settings
-					</button>
-				</div>
-
-				<div class="menu-section records">
-					<h2 class="section-title">Records</h2>
-					<table class="records-table">
-						<thead>
-							<tr>
-								<th scope="col">Mode</th>
-								<th scope="col">Score</th>
-								<th scope="col">WPM</th>
-								<th scope="col">Combo</th>
-								<th scope="col">Runs</th>
-							</tr>
-						</thead>
-						<tbody id="records-body"></tbody>
-					</table>
-					<p class="totals" id="totals-line"></p>
-				</div>
-			</div>
+		<canvas class="world" id="world" aria-hidden="true"></canvas>
+		<div class="world-life" aria-hidden="true">
+			<span class="sprite hero-run"></span>
+			<span class="sprite goblin-run"></span>
 		</div>
+
+		<!-- Landing Screen -->
+		<main class="landing-screen" id="landing-screen">
+			<header class="brand">
+				<h1 class="game-title">Yakitsku</h1>
+				<p class="game-subtitle">
+					Type to strike. Hold the moonlit shrine.
+				</p>
+			</header>
+
+			<div class="modes" role="list">
+				<button
+					class="mode-card"
+					id="endless-btn"
+					data-key="1"
+					role="listitem">
+					<span class="mode-key">1</span>
+					<span class="mode-name">Endless</span>
+					<span class="mode-desc"
+						>Monsters walk four lanes toward the shrine. Type a word
+						to cut one down. It only gets faster.</span
+					>
+					<span class="mode-foot"
+						>HI <b id="endless-best">000000</b></span
+					>
+				</button>
+				<button
+					class="mode-card featured"
+					id="friend-btn"
+					data-key="2"
+					role="listitem">
+					<span class="mode-key">2</span>
+					<span class="mode-name">Duel a Friend</span>
+					<span class="mode-desc"
+						>Same monsters, same words, live. Every flawless word
+						sends a monster across to them.</span
+					>
+					<span class="mode-foot" id="duel-record"
+						>Share a room code</span
+					>
+				</button>
+				<div
+					class="mode-card"
+					id="bot-card"
+					data-key="3"
+					role="listitem"
+					tabindex="0">
+					<span class="mode-key">3</span>
+					<span class="mode-name">Duel the Bot</span>
+					<span class="mode-desc"
+						>Learn the duel against a bot that types and fights
+						back.</span
+					>
+					<span class="mode-foot bot-diffs">
+						<button class="chip" data-difficulty="easy">
+							Easy
+						</button>
+						<button class="chip active" data-difficulty="medium">
+							Medium
+						</button>
+						<button class="chip" data-difficulty="hard">
+							Hard
+						</button>
+					</span>
+				</div>
+			</div>
+
+			<nav class="landing-links">
+				<button class="link-btn" id="how-to-play-btn">
+					How to play
+				</button>
+				<span aria-hidden="true">·</span>
+				<button class="link-btn" id="settings-btn">Settings</button>
+			</nav>
+			<p class="landing-hint">
+				Press <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> or click a mode
+			</p>
+		</main>
 
 		<!-- Friend lobby -->
 		<div class="lobby-screen hidden" id="lobby-screen">
 			<h1 class="game-title lobby-title">Yakitsku</h1>
 
 			<div class="lobby-card" id="lobby-entry">
-				<h2 class="section-title">Play a Friend</h2>
+				<h2 class="section-title">Duel a Friend</h2>
 				<label class="lobby-label" for="lobby-name">Your name</label>
 				<input
 					class="lobby-input"
@@ -173,33 +202,14 @@
 
 		<!-- Game Screen -->
 		<div class="game-screen hidden" id="game-screen">
-			<div class="game-header">
-				<div class="game-logo">Yakitsku</div>
-				<div class="game-controls">
-					<button class="control-btn" id="back-to-menu-btn">
-						← Menu
-					</button>
-					<button class="control-btn primary" id="fullscreen-btn">
-						<svg
-							class="fullscreen-icon"
-							viewBox="0 0 24 24"
-							width="18"
-							height="18"
-							fill="currentColor"
-							aria-hidden="true">
-							<path
-								d="M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z" />
-						</svg>
-						<span class="fullscreen-label">Fullscreen</span>
-					</button>
-				</div>
-			</div>
-			<p class="key-hint">
-				Type the word · <kbd>Backspace</kbd> to fix · <kbd>Esc</kbd> to
-				pause
-			</p>
 			<div class="game-container">
 				<div id="app"></div>
+			</div>
+			<div class="game-bar">
+				<button class="link-btn" id="back-to-menu-btn">← Menu</button>
+				<button class="link-btn" id="fullscreen-btn">
+					<span class="fullscreen-label">Fullscreen</span>
+				</button>
 			</div>
 		</div>
 
@@ -218,76 +228,38 @@
 					</button>
 				</div>
 				<ul class="instructions-list">
-					<li>Type the word shown to strike the monster.</li>
 					<li>
-						Every correct key knocks the monster back — fast typing
-						buys you real time.
+						<b>Type the word</b> floating over a monster. The first
+						letter locks onto it; finish the word to strike it down.
 					</li>
 					<li>
-						A wrong letter turns red. Backspace it out before you
-						can finish the word.
+						Any monster, any order. Take the one nearest the
+						lanterns first.
 					</li>
 					<li>
-						Words get longer and monsters get faster each level. The
-						pace is always beatable — it's a skill check, not a
-						lottery.
+						A wrong letter turns red and the monster lunges.
+						<kbd>Backspace</kbd> it out.
 					</li>
-					<li>Chain perfect words for a combo multiplier.</li>
 					<li>
-						Mistakes make the monster surge. Lose a life if it
-						reaches you. Run out and the run ends.
+						If a monster reaches a lantern you lose a heart. Lose
+						them all and the shrine falls.
 					</li>
-					<li>Press <kbd>Esc</kbd> to pause at any time.</li>
+					<li>
+						<b>Endless</b> never stops speeding up. Beat your HI.
+					</li>
+					<li>
+						<b>Duels</b> deal both players the same monsters. Each
+						<b>flawless</b> word of 4+ letters sends a monster to
+						your rival. 8+ letters sends a scrambled one. Five
+						flawless in a row sends a shielded one. Your own sends
+						cancel theirs on the way in. Last one standing wins.
+					</li>
 				</ul>
 				<div class="modal-footer">
 					<button
 						class="menu-button tertiary"
 						data-modal="how-to-play-modal">
 						Close
-					</button>
-				</div>
-			</div>
-		</div>
-
-		<!-- Difficulty -->
-		<div
-			class="modal"
-			id="difficulty-modal"
-			role="dialog"
-			aria-modal="true"
-			aria-labelledby="difficulty-title">
-			<div class="modal-content">
-				<div class="modal-header">
-					<h2 class="modal-title" id="difficulty-title">
-						Choose Difficulty
-					</h2>
-					<button class="close-btn" data-modal="difficulty-modal">
-						✕
-					</button>
-				</div>
-				<p class="difficulty-subtitle">
-					Higher modes give you less time per letter and fewer lives.
-				</p>
-				<div class="difficulty-buttons">
-					<button
-						class="menu-button difficulty-btn"
-						data-difficulty="easy">
-						Easy — 4 lives
-					</button>
-					<button
-						class="menu-button difficulty-btn"
-						data-difficulty="medium">
-						Medium — 3 lives
-					</button>
-					<button
-						class="menu-button difficulty-btn"
-						data-difficulty="hard">
-						Hard — 2 lives
-					</button>
-					<button
-						class="menu-button difficulty-btn difficulty-god"
-						data-difficulty="i-am-god">
-						I am God — 1 life
 					</button>
 				</div>
 			</div>
@@ -336,7 +308,7 @@
 				</div>
 				<div class="modal-footer">
 					<button class="menu-button secondary" id="reset-data-btn">
-						🗑 Reset Scores
+						Reset scores
 					</button>
 					<button
 						class="menu-button tertiary"

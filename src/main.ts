@@ -1,6 +1,5 @@
 import Phaser from 'phaser'
 import Boot from './scenes/Boot'
-import Play from './scenes/Play'
 import Horde from './scenes/Horde'
 import { BotLink } from './net/botLink'
 import type { MatchConfig } from './net/link'
@@ -27,10 +26,7 @@ const config: Phaser.Types.Core.GameConfig = {
 		mode: Phaser.Scale.FIT,
 		autoCenter: Phaser.Scale.CENTER_BOTH,
 	},
-	// No Arcade physics: collision is explicit AABB in the Play scene, which
-	// avoids the scale/offset interaction that made the old hitboxes a guessing
-	// game.
-	scene: [Boot, Play, Horde],
+	scene: [Boot, Horde],
 }
 
 const game = new Phaser.Game(config)
@@ -41,11 +37,11 @@ const game = new Phaser.Game(config)
  * missing-texture and missing-audio failures on a fast click.
  */
 let assetsReady = false
-type Mode = 'classic' | 'horde' | 'bot'
+type Mode = 'endless' | 'bot'
 let pendingRun: { difficulty: string; mode: Mode } | null = null
 let lastRun: { difficulty: string; mode: Mode } = {
 	difficulty: 'medium',
-	mode: 'classic',
+	mode: 'endless',
 }
 
 // Registered synchronously after the Game is constructed, so it is always in
@@ -96,18 +92,6 @@ function setScreen(
 	})
 }
 
-function refreshHighScore(): void {
-	const el = document.getElementById('high-score-value')
-	if (!el) return
-	try {
-		const raw = localStorage.getItem('yatiksu-save-v1')
-		const best = raw ? (JSON.parse(raw)?.bestScore ?? 0) : 0
-		el.textContent = Number(best).toLocaleString()
-	} catch {
-		el.textContent = '0'
-	}
-}
-
 /** Words a practice bot draws from: the 4-8 letter tiers, upper case. */
 function botWords(): string[] {
 	const t = window.THESAURUS
@@ -115,8 +99,8 @@ function botWords(): string[] {
 	return [...(t.small ?? []), ...(t.medium ?? [])].map((w) => w.toUpperCase())
 }
 
-/** Config for a solo horde or a practice match against a bot. */
-function buildMatch(difficulty: string, mode: 'horde' | 'bot'): MatchConfig {
+/** Config for an endless run or a practice duel against the bot. */
+function buildMatch(difficulty: string, mode: Mode): MatchConfig {
 	const id = (
 		difficulty in DIFFICULTIES ? difficulty : 'medium'
 	) as DifficultyId
@@ -128,7 +112,7 @@ function buildMatch(difficulty: string, mode: 'horde' | 'bot'): MatchConfig {
 		difficulty: id,
 		playerIndex: 0,
 		opponentName: 'Bot',
-		countdownMs: 3000,
+		countdownMs: versus ? 3000 : 1200,
 		link: versus
 			? new BotLink({
 					// Slower than the difficulty's gate pace so practice is winnable.
@@ -144,23 +128,18 @@ function buildMatch(difficulty: string, mode: 'horde' | 'bot'): MatchConfig {
 	}
 }
 
-/** Boot a run at the given difficulty, always from a clean scene. */
-function startRun(difficulty: string, mode: Mode = 'classic'): void {
-	lastRun = { difficulty, mode }
-	game.registry.set('difficulty', difficulty)
-	const key = mode === 'classic' ? 'Play' : 'Horde'
-	// Only one gameplay scene runs at a time.
-	for (const other of ['Play', 'Horde']) {
-		if (other !== key && game.scene.getScene(other)?.scene.isActive()) {
-			game.scene.stop(other)
-		}
-	}
-	if (mode !== 'classic') {
-		game.registry.set('match', buildMatch(difficulty, mode))
-	}
-	const scene = game.scene.getScene(key)
+/** Start (or restart) the battlefield with a match config. */
+function startHorde(match: MatchConfig): void {
+	game.registry.set('match', match)
+	const scene = game.scene.getScene('Horde')
 	if (scene?.scene.isActive()) scene.scene.restart()
-	else game.scene.start(key)
+	else game.scene.start('Horde')
+}
+
+/** Boot a run, always from a clean scene and a fresh deal. */
+function startRun(difficulty: string, mode: Mode = 'endless'): void {
+	lastRun = { difficulty, mode }
+	startHorde(buildMatch(difficulty, mode))
 }
 
 function getCanvas(): HTMLCanvasElement | null {
@@ -266,8 +245,7 @@ function rescale(): void {
 
 /** Start a live match from the lobby. The room client stays alive for a rematch. */
 function startOnlineRun(d: StartOnlineDetail): void {
-	game.registry.set('difficulty', d.start.difficulty)
-	game.registry.set('match', {
+	startHorde({
 		mode: 'versus',
 		seed: d.start.seed,
 		difficulty: d.start.difficulty,
@@ -277,15 +255,7 @@ function startOnlineRun(d: StartOnlineDetail): void {
 		link: d.client.matchLink(),
 		handicap: d.start.handicap,
 		online: true,
-	} satisfies MatchConfig)
-	for (const other of ['Play', 'Horde']) {
-		if (other !== 'Horde' && game.scene.getScene(other)?.scene.isActive()) {
-			game.scene.stop(other)
-		}
-	}
-	const scene = game.scene.getScene('Horde')
-	if (scene?.scene.isActive()) scene.scene.restart()
-	else game.scene.start('Horde')
+	})
 }
 
 window.addEventListener('DOMContentLoaded', () => {
@@ -314,7 +284,7 @@ window.addEventListener('DOMContentLoaded', () => {
 		const detail = (e as CustomEvent<{ difficulty?: string; mode?: Mode }>)
 			.detail
 		const difficulty = detail?.difficulty ?? 'medium'
-		const mode: Mode = detail?.mode ?? 'classic'
+		const mode: Mode = detail?.mode === 'bot' ? 'bot' : 'endless'
 
 		setScreen('landing-screen', false)
 		setScreen('game-screen', true)
@@ -354,25 +324,17 @@ window.addEventListener('DOMContentLoaded', () => {
 		if (document.fullscreenElement)
 			void document.exitFullscreen().catch(() => {})
 
-		for (const key of ['Play', 'Horde']) {
-			const s = game.scene.getScene(key)
-			if (s?.scene.isActive()) game.scene.stop(key)
-		}
+		if (game.scene.getScene('Horde')?.scene.isActive())
+			game.scene.stop('Horde')
 
 		pendingRun = null
 		setScreen('game-screen', false)
 		setScreen('landing-screen', true)
 	})
 
-	// Settings are read at Play.create(), so a change simply applies to the
-	// next run. Restarting a live run here would be a surprising data loss.
-	window.addEventListener('settingsChanged', refreshHighScore)
-
 	// Alt-tabbing away and coming back to a dead avatar is never fair.
 	window.addEventListener('blur', () => {
-		const play = game.scene.getScene('Play') as Play | undefined
-		if (play?.scene.isActive() && !play.scene.isPaused()) {
+		if (game.scene.getScene('Horde')?.scene.isActive())
 			game.events.emit('yk-autopause')
-		}
 	})
 })

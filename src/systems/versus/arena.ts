@@ -10,7 +10,7 @@ import {
 	tierForWordsCompleted,
 	type DifficultyProfile,
 } from '../tuning'
-import { WaveSpawner } from './spawner'
+import { WaveSpawner, type PaceCurve } from './spawner'
 import { sendsForWord, type SendKind } from './sendRules'
 
 export type EnemyKind = 'normal' | SendKind
@@ -68,6 +68,8 @@ export interface ArenaOptions {
 	difficulty: DifficultyProfile
 	assistLevel?: number
 	thesaurus: Record<string, string[]> | undefined
+	/** Endless: speed set by the clock instead of by words dealt. */
+	pace?: PaceCurve
 }
 
 /** The sent-monster id space, so it can never collide with a wave id. */
@@ -107,6 +109,7 @@ export class Arena {
 			opts.thesaurus,
 			opts.difficulty,
 			this.assist,
+			opts.pace,
 		)
 		const sentSeed = deriveSeed(opts.seed, 100 + opts.playerIndex)
 		this.sentRng = mulberry32(sentSeed)

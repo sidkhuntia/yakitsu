@@ -2,45 +2,62 @@ import Phaser from 'phaser'
 import { Arena, type ArenaEvent, type Enemy } from '../systems/versus/arena'
 import type { SendKind } from '../systems/versus/sendRules'
 import { EnemyView, COLORS, ensureHordeAnims } from '../systems/horde/EnemyView'
-import {
-	HordeHud,
-	LAYOUT_SOLO,
-	LAYOUT_VERSUS,
-	type HordeLayout,
-} from '../systems/horde/HordeHud'
+import { HordeHud } from '../systems/horde/HordeHud'
+import { RunOverlay, type RunSummary } from '../systems/horde/RunOverlay'
+import { Scenery } from '../systems/scenery/Scenery'
+import { FIELD } from '../systems/scenery/paint'
 import { Juice } from '../systems/Juice'
 import { Fx } from '../systems/horde/Fx'
 import { SettingsModal } from '../systems/SettingsModal'
-import { GameOverModal, type GameOverSummary } from '../systems/GameOverModal'
-import { loadData, type Settings } from '../systems/persistence'
-import { DIFFICULTIES, TUNING, VERSUS } from '../systems/tuning'
+import {
+	loadData,
+	saveDuel,
+	saveEndlessRun,
+	type Settings,
+} from '../systems/persistence'
+import {
+	DIFFICULTIES,
+	ENDLESS,
+	TUNING,
+	endlessMsPerChar,
+	endlessWpm,
+	type DifficultyProfile,
+} from '../systems/tuning'
 import type { MatchConfig, MatchLink } from '../net/link'
 import type { PeerMsg } from '../net/protocol'
 
 type Phase = 'countdown' | 'running' | 'over'
 
-/** Parallax layers, far to near. */
-const BG_LAYERS = [11, 8, 5, 3, 2]
-const AVATAR_FRAME = 180
-const HERO_X = 96
-const DEADLINE_X = 175
+const HERO_SCALE = 1.5
 /** How often the typing progress is sent to the opponent. */
 const TYPING_SEND_MS = 90
+/** Same-lane tags closer than this stack upward instead of overlapping. */
+const TAG_STACK_PX = 34
+
+const COMBO_MILESTONES = [10, 25, 50, 100]
 
 const hex = (c: number): string => `#${c.toString(16).padStart(6, '0')}`
+const pad = (n: number): string =>
+	String(Math.max(0, Math.floor(n))).padStart(6, '0')
+const clock = (ms: number): string => {
+	const s = Math.floor(ms / 1000)
+	return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
+}
 
 /**
- * The horde: several monsters on four lanes, typed in any order.
+ * The battlefield: monsters walk four lanes toward the shrine, and typing the
+ * word over one strikes it down.
  *
- * Runs solo, or against an opponent through a `MatchLink` (a friend over a
- * WebSocket, or a practice bot). The scene is only presentation and input;
- * every rule lives in `Arena`.
+ * Runs as Endless (solo, until the lanterns go out) or as a duel through a
+ * `MatchLink` (a friend over a WebSocket, or the practice bot). The scene is
+ * presentation and input only; every rule lives in `Arena`.
  */
 export default class Horde extends Phaser.Scene {
 	private cfg!: MatchConfig
-	private layout!: HordeLayout
 	private arena!: Arena
+	private difficulty!: DifficultyProfile
 	private hud!: HordeHud
+	private scenery!: Scenery
 	private juice!: Juice
 	private particles!: Fx
 	private settings!: Settings
@@ -48,10 +65,7 @@ export default class Horde extends Phaser.Scene {
 
 	private views = new Map<number, EnemyView>()
 	private hero!: Phaser.GameObjects.Sprite
-	private heroHome = 0
-	private laneHighlight!: Phaser.GameObjects.Rectangle
-	private vignette!: Phaser.GameObjects.Image
-	private bgLayers: Phaser.GameObjects.TileSprite[] = []
+	private heroLane = 1
 
 	private phase: Phase = 'countdown'
 	private paused = false
@@ -62,10 +76,12 @@ export default class Horde extends Phaser.Scene {
 	private lastTyping = ''
 	private lastTypingAt = 0
 	private hudTick = 0
+	private level = 1
+	private firstKill = false
+	private milestone = 0
 
 	private rival = {
 		lives: 0,
-		maxLives: 0,
 		chars: 0,
 		lastWord: '',
 		lastCaret: 0,
@@ -85,73 +101,45 @@ export default class Horde extends Phaser.Scene {
 		this.events.once(Phaser.Scenes.Events.SHUTDOWN, this.shutdown, this)
 	}
 
-	// ------------------------------------------------------------------ setup
-
-	preload(): void {
-		for (const n of BG_LAYERS) {
-			const key = `layer_${String(n).padStart(4, '0')}`
-			if (!this.textures.exists(key)) {
-				this.load.image(
-					key,
-					`assets/background/${key.replace('layer', 'Layer')}.png`,
-				)
-			}
-		}
-		if (!this.textures.exists('avatar_hit')) {
-			this.load.spritesheet(
-				'avatar_hit',
-				'assets/character/Take Hit.png',
-				{
-					frameWidth: AVATAR_FRAME,
-					frameHeight: AVATAR_FRAME,
-				},
-			)
-		}
-		if (!this.textures.exists('avatar_death')) {
-			this.load.spritesheet(
-				'avatar_death',
-				'assets/character/Death.png',
-				{
-					frameWidth: AVATAR_FRAME,
-					frameHeight: AVATAR_FRAME,
-				},
-			)
-		}
+	private get versus(): boolean {
+		return this.cfg.mode === 'versus'
 	}
+
+	// ------------------------------------------------------------------ setup
 
 	create(): void {
 		const cfg = this.registry.get('match') as MatchConfig | undefined
 		this.cfg = cfg ?? {
 			mode: 'solo',
 			seed: (Math.random() * 0xffffffff) >>> 0,
-			difficulty: 'medium',
+			difficulty: 'easy',
 			playerIndex: 0,
 			opponentName: 'Rival',
-			countdownMs: 3000,
+			countdownMs: 1500,
 			link: null,
 		}
 		this.link = this.cfg.link
-		this.layout = this.cfg.mode === 'versus' ? LAYOUT_VERSUS : LAYOUT_SOLO
-		const difficulty =
-			DIFFICULTIES[this.cfg.difficulty] ?? DIFFICULTIES.medium
+		this.difficulty = this.versus
+			? (DIFFICULTIES[this.cfg.difficulty] ?? DIFFICULTIES.medium)
+			: ENDLESS
 
 		this.settings = loadData().settings
 		this.arena = new Arena({
 			seed: this.cfg.seed,
 			playerIndex: this.cfg.playerIndex,
-			difficulty,
+			difficulty: this.difficulty,
 			// A live match is only fair if both boards are the same, so assist is
 			// off unless the room agreed to a handicap.
 			assistLevel:
-				this.cfg.mode === 'versus' && !this.cfg.handicap
+				this.versus && !this.cfg.handicap
 					? 1
 					: this.settings.assistLevel,
 			thesaurus: window.THESAURUS,
+			pace: this.versus ? undefined : endlessMsPerChar,
 		})
 		this.views.clear()
 		this.rival = {
-			lives: difficulty.lives,
-			maxLives: difficulty.lives,
+			lives: this.difficulty.lives,
 			chars: 0,
 			lastWord: '',
 			lastCaret: 0,
@@ -159,245 +147,145 @@ export default class Horde extends Phaser.Scene {
 		}
 		this.sentCount = 0
 		this.blockedCount = 0
+		this.level = 1
+		this.firstKill = false
+		this.milestone = 0
+		this.lastTyping = ''
 
 		this.juice = new Juice(this, this.settings.screenShake)
 		this.particles = new Fx(this)
 		ensureHordeAnims(this)
 
-		this.cameras.main.setBackgroundColor('#0a0f16')
-		this.buildBackdrop()
-		this.buildLanes()
+		this.cameras.main.setBackgroundColor('#0a0919')
+		this.scenery = new Scenery(this)
 		this.buildHero()
-		this.buildVignette()
 
-		this.hud = new HordeHud(this, this.layout, {
-			maxLives: difficulty.lives,
-			label: this.cfg.mode === 'versus' ? 'SABOTAGE' : 'HORDE',
-			accent: difficulty.color,
+		this.hud = new HordeHud(this, {
+			versus: this.versus,
+			maxLives: this.difficulty.lives,
 			opponentName: this.cfg.opponentName,
+			best: loadData().endless.best,
 		})
-		this.hud.setTarget(null, 0, null, 0)
 		this.hud.setCharge(0)
-		this.hud.setRivalLives(this.rival.lives, this.rival.maxLives)
-		this.hud.setRivalStats(0, 0)
+		this.hud.setRivalLives(this.rival.lives)
+		this.hud.hint(
+			this.versus
+				? 'Flawless words attack your rival  ·  8+ letters send a SCRAMBLE  ·  5 flawless in a row send a SHIELD'
+				: 'Type the word above a monster to strike it  ·  Backspace fixes a typo  ·  Esc pauses',
+		)
 
 		this.game.events.on('yk-autopause', this.onAutoPause, this)
 		this.wireLink()
 		this.setupAudio()
 		this.bindInput()
-		this.startCountdown()
-
 		this.phase = 'countdown'
 		this.paused = false
 		this.settingsOpen = false
+		this.startCountdown()
 
-		if (import.meta.env.DEV) {
+		if (
+			import.meta.env.DEV ||
+			new URLSearchParams(location.search).has('debug')
+		) {
 			;(window as unknown as Record<string, unknown>).__horde = this
 		}
 	}
 
-	/** Dev/test handle: the live arena. */
+	/** Test handle: the live arena. */
 	get debugArena(): Arena {
 		return this.arena
 	}
 
-	private buildBackdrop(): void {
-		const { width, height } = this.scale
-		BG_LAYERS.forEach((n, i) => {
-			const key = `layer_${String(n).padStart(4, '0')}`
-			if (!this.textures.exists(key)) return
-			this.bgLayers.push(
-				this.add
-					.tileSprite(0, 0, width, height, key)
-					.setOrigin(0)
-					.setDepth(-20 + i),
-			)
-		})
-		// Pull the busy forest back so words and monsters carry the screen.
-		this.add
-			.rectangle(0, 0, width, height, 0x070b16, 0.4)
-			.setOrigin(0)
-			.setDepth(-10)
-	}
-
-	private laneTop(lane: number): number {
-		return this.layout.lanesTop + lane * this.layout.laneH
-	}
-
-	/** Y of the monsters' feet on a lane. */
-	private laneFeetY(lane: number): number {
-		return this.laneTop(lane) + this.layout.laneH - 12
-	}
-
-	private spawnX(): number {
-		return this.layout.versus
-			? this.layout.boardW - 150
-			: this.layout.boardW - 70
-	}
-
-	private buildLanes(): void {
-		const L = this.layout
-		const g = this.add.graphics().setDepth(-5)
-		for (let i = 0; i < VERSUS.lanes; i++) {
-			g.fillStyle(0x000000, i % 2 === 0 ? 0.22 : 0.1)
-			g.fillRect(0, this.laneTop(i), L.boardW, L.laneH)
-		}
-		// Dashed separators.
-		g.lineStyle(2, 0x2c3a70, 0.8)
-		for (let i = 1; i < VERSUS.lanes; i++) {
-			const y = this.laneTop(i)
-			for (let x = 0; x < L.boardW; x += 24) {
-				g.lineBetween(x, y, x + 12, y)
-			}
-		}
-		// Deadline.
-		g.lineStyle(3, COLORS.bad, 0.75)
-		const top = L.lanesTop
-		const bottom = L.lanesTop + L.laneH * VERSUS.lanes
-		for (let y = top; y < bottom; y += 16) {
-			g.lineBetween(DEADLINE_X, y, DEADLINE_X, y + 9)
-		}
-		this.add
-			.text(DEADLINE_X + 8, top + 4, 'DEADLINE', {
-				fontFamily: 'Retro Font',
-				fontSize: '11px',
-				color: '#ff8f8f',
-			})
-			.setDepth(-4)
-
-		this.laneHighlight = this.add
-			.rectangle(0, 0, L.boardW, L.laneH, COLORS.wave, 0.12)
-			.setOrigin(0)
-			.setDepth(-4)
-			.setVisible(false)
-	}
-
 	private buildHero(): void {
-		if (!this.anims.exists('avatar-run')) {
+		const make = (
+			key: string,
+			sheet: string,
+			end: number,
+			frameRate: number,
+			repeat: number,
+		): void => {
+			if (this.anims.exists(key)) return
 			this.anims.create({
-				key: 'avatar-run',
-				frames: this.anims.generateFrameNumbers('avatar_run', {
+				key,
+				frames: this.anims.generateFrameNumbers(sheet, {
 					start: 0,
-					end: 7,
+					end,
 				}),
-				frameRate: 12,
-				repeat: -1,
+				frameRate,
+				repeat,
 			})
 		}
-		if (!this.anims.exists('avatar-hit')) {
-			this.anims.create({
-				key: 'avatar-hit',
-				frames: this.anims.generateFrameNumbers('avatar_hit', {
-					start: 0,
-					end: 3,
-				}),
-				frameRate: 14,
-				repeat: 0,
-			})
-		}
-		if (!this.anims.exists('avatar-death')) {
-			this.anims.create({
-				key: 'avatar-death',
-				frames: this.anims.generateFrameNumbers('avatar_death', {
-					start: 0,
-					end: 10,
-				}),
-				frameRate: 12,
-				repeat: 0,
-			})
-		}
-		this.heroHome = HERO_X
+		make('avatar-run', 'avatar_run', 7, 12, -1)
+		make('avatar-hit', 'avatar_hit', 3, 14, 0)
+		make('avatar-death', 'avatar_death', 10, 12, 0)
+		this.heroLane = 1
 		this.hero = this.add
-			.sprite(HERO_X, this.laneFeetY(1), 'avatar_run', 0)
+			.sprite(FIELD.heroX, FIELD.laneFeet[1], 'avatar_run', 0)
 			.setOrigin(0.5, 0.74)
-			.setScale(1.5)
+			.setScale(HERO_SCALE * FIELD.laneScale[1])
 			.setDepth(14)
 		this.hero.play('avatar-run')
 	}
 
-	private buildVignette(): void {
-		const key = '__vignette'
-		if (!this.textures.exists(key)) {
-			const size = 256
-			const canvas = document.createElement('canvas')
-			canvas.width = size
-			canvas.height = size
-			const ctx = canvas.getContext('2d')
-			if (ctx) {
-				const g = ctx.createRadialGradient(
-					size / 2,
-					size / 2,
-					size * 0.22,
-					size / 2,
-					size / 2,
-					size * 0.5,
-				)
-				g.addColorStop(0, 'rgba(255,255,255,0)')
-				g.addColorStop(1, 'rgba(255,255,255,1)')
-				ctx.fillStyle = g
-				ctx.fillRect(0, 0, size, size)
-			}
-			this.textures.addCanvas(key, canvas)
-		}
-		const { width, height } = this.scale
-		this.vignette = this.add
-			.image(width / 2, height / 2, key)
-			.setDisplaySize(width, height)
-			.setTint(0xff0000)
-			.setAlpha(0)
-			.setDepth(35)
+	private moveHero(lane: number): void {
+		if (lane === this.heroLane) return
+		this.heroLane = lane
+		this.tweens.add({
+			targets: this.hero,
+			y: FIELD.laneFeet[lane],
+			scale: HERO_SCALE * FIELD.laneScale[lane],
+			duration: 110,
+			ease: 'Quad.easeOut',
+		})
 	}
 
 	// ------------------------------------------------------------- countdown
 
 	private startCountdown(): void {
-		this.phase = 'countdown'
 		const label = this.add
-			.text(this.layout.boardW / 2, 250, '', {
+			.text(640, 330, '', {
 				fontFamily: 'Retro Font',
-				fontSize: '84px',
+				fontSize: '96px',
 				color: '#ffffff',
+				stroke: '#0a0818',
+				strokeThickness: 12,
 			})
 			.setOrigin(0.5)
 			.setDepth(45)
 		this.countdownLabel = label
-		const stepMs = Math.max(300, this.cfg.countdownMs / 3)
+		const steps = this.versus ? ['3', '2', '1'] : ['READY']
+		const stepMs = Math.max(300, this.cfg.countdownMs / steps.length)
 
-		const step = (text: string, next: () => void): void => {
-			label.setText(text).setScale(1.7).setAlpha(1)
+		const run = (i: number): void => {
+			if (i >= steps.length) return this.go(label)
+			label.setText(steps[i]).setScale(1.7).setAlpha(1)
+			this.playSfx('type', 0.8 + i * 0.1)
 			this.tweens.add({
 				targets: label,
 				scale: 1,
-				alpha: 0.2,
+				alpha: 0.3,
 				duration: stepMs * 0.9,
 				ease: 'Quad.easeOut',
-				onComplete: next,
+				onComplete: () => run(i + 1),
 			})
 		}
-		step('3', () =>
-			step('2', () =>
-				step('1', () => {
-					label.setText('GO!')
-					this.countdownLabel = undefined
-					this.phase = 'running'
-					this.juice.shake(0.5, 200)
-					this.playSfx('levelup')
-					this.tweens.add({
-						targets: label,
-						scale: 2.4,
-						alpha: 0,
-						duration: 400,
-						onComplete: () => label.destroy(),
-					})
-					if (this.layout.versus) {
-						this.hud.feed(
-							`Match on. Same words for both.`,
-							COLORS.wave,
-						)
-					}
-				}),
-			),
-		)
+		run(0)
+	}
+
+	private go(label: Phaser.GameObjects.Text): void {
+		label.setText('GO!').setColor(hex(COLORS.wave)).setAlpha(1)
+		this.countdownLabel = undefined
+		this.phase = 'running'
+		this.juice.shake(0.5, 200)
+		this.playSfx('levelup')
+		this.tweens.add({
+			targets: label,
+			scale: 2.4,
+			alpha: 0,
+			duration: 420,
+			onComplete: () => label.destroy(),
+		})
+		if (this.versus) this.time.delayedCall(15000, () => this.hud.hint(null))
 	}
 
 	// ------------------------------------------------------------------ input
@@ -420,7 +308,7 @@ export default class Horde extends Phaser.Scene {
 		})
 		// Realtime: a live match cannot be paused.
 		kb.on('keydown-ESC', () => {
-			if (this.cfg.mode === 'versus' || this.phase !== 'running') return
+			if (this.versus || this.phase !== 'running') return
 			this.togglePause()
 		})
 		this.input.once('pointerdown', () => this.unlockAudio())
@@ -441,12 +329,13 @@ export default class Horde extends Phaser.Scene {
 	update(_time: number, delta: number): void {
 		this.juice.update(delta)
 		this.hud.update(delta)
-		const drift = delta / 1000
-		this.bgLayers.forEach((l, i) => {
-			l.tilePositionX += drift * (4 + i * 5)
-		})
+		const moving = this.phase === 'running' && !this.paused
+		this.scenery.update(
+			delta,
+			this.phase === 'over' ? 0 : moving ? 70 + this.level * 5 : 30,
+		)
 
-		if (this.phase !== 'running' || this.paused) return
+		if (!moving) return
 		const dt = Math.min(delta, 50)
 
 		this.link?.update(dt)
@@ -473,6 +362,16 @@ export default class Horde extends Phaser.Scene {
 				msLeft: Math.max(0, i.landsAtMs - this.arena.clockMs),
 			})),
 		)
+		if (!this.versus) {
+			// Endless speeds up with the clock: announce each 30-second step.
+			this.hud.setPace(Math.round(endlessWpm(this.arena.clockMs)))
+			const stage = 1 + Math.floor(this.arena.clockMs / 30_000)
+			if (stage !== this.level) {
+				this.level = stage
+				this.hud.toast('SPEED UP', COLORS.wave)
+				this.playSfx('levelup')
+			}
+		}
 		if (
 			this.rival.startedAt > 0 &&
 			this.arena.clockMs - this.rival.startedAt > 8000
@@ -484,18 +383,39 @@ export default class Horde extends Phaser.Scene {
 		}
 	}
 
-	/** Place every monster from its arena progress. */
+	private xFor(e: Enemy): number {
+		return (
+			FIELD.spawnX -
+			(FIELD.spawnX - FIELD.barrierX) * (e.travel / TUNING.travelDistance)
+		)
+	}
+
+	/** Place every monster from its arena progress, and keep tags from colliding. */
 	private syncViews(): void {
-		const span = this.spawnX() - DEADLINE_X
-		for (const e of this.arena.enemies) {
+		const placed: EnemyView[][] = [[], [], [], []]
+		const enemies = [...this.arena.enemies].sort(
+			(a, b) => b.travel - a.travel,
+		)
+		const lockedId = this.arena.locked?.id
+		for (const e of enemies) {
 			const v = this.views.get(e.id)
 			if (!v || v.isDying) continue
-			const x = this.spawnX() - span * (e.travel / TUNING.travelDistance)
-			v.place(x, this.laneFeetY(e.lane))
+			v.place(this.xFor(e), FIELD.laneFeet[e.lane])
 			// Nearer to the hero draws in front, so overlaps read correctly.
-			if (!this.arena.locked || this.arena.locked.id !== e.id) {
-				v.setDepth(10 + (1 - e.travel / TUNING.travelDistance))
-			}
+			if (e.id !== lockedId)
+				v.setDepth(
+					10 + e.lane * 0.1 + e.travel / TUNING.travelDistance / 100,
+				)
+
+			const lane = placed[e.lane]
+			let lift = 0
+			const clash = (o: EnemyView): boolean =>
+				Math.abs(o.x - v.x) < (o.tagSpan + v.tagSpan) / 2 + 6 &&
+				o.tagLiftPx === lift
+			while (lift < TAG_STACK_PX * 3 && lane.some(clash))
+				lift += TAG_STACK_PX
+			v.setTagLift(lift)
+			lane.push(v)
 		}
 	}
 
@@ -525,17 +445,8 @@ export default class Horde extends Phaser.Scene {
 
 	private apply(events: ArenaEvent[]): void {
 		for (const e of events) this.handle(e)
-		if (events.length > 0) this.refreshTarget()
-	}
-
-	private refreshTarget(): void {
+		if (events.length === 0) return
 		const lock = this.arena.locked
-		this.hud.setTarget(
-			lock?.word ?? null,
-			this.arena.caret,
-			lock ? this.arena.charStates : null,
-			lock?.lane ?? 0,
-		)
 		if (lock)
 			this.views
 				.get(lock.id)
@@ -550,7 +461,7 @@ export default class Horde extends Phaser.Scene {
 				return this.onLock(e.id)
 			case 'unlock':
 				for (const v of this.views.values()) v.setLocked(false)
-				this.laneHighlight.setVisible(false)
+				this.scenery.focus(null)
 				return
 			case 'key':
 				return this.onKey(e.id, e.correct)
@@ -563,15 +474,9 @@ export default class Horde extends Phaser.Scene {
 			case 'offset':
 				return this.onOffset(e.kind)
 			case 'inbound':
-				this.hud.feed(
-					`${this.cfg.opponentName} sent ${e.kind.toUpperCase()} your way`,
+				this.hud.toast(
+					`${this.cfg.opponentName.toUpperCase()} SENT A ${e.kind.toUpperCase()}!`,
 					COLORS.sent,
-				)
-				this.hud.setInbound(
-					this.arena.inbound.map((i) => ({
-						kind: i.kind,
-						msLeft: i.landsAtMs - this.arena.clockMs,
-					})),
 				)
 				return
 			case 'hit':
@@ -586,15 +491,12 @@ export default class Horde extends Phaser.Scene {
 		const view = new EnemyView(
 			this,
 			enemy,
+			FIELD.laneScale[enemy.lane],
 			sent
 				? `FROM ${this.cfg.opponentName.toUpperCase().slice(0, 8)}`
 				: undefined,
 		)
-		const span = this.spawnX() - DEADLINE_X
-		view.place(
-			this.spawnX() - span * (enemy.travel / TUNING.travelDistance),
-			this.laneFeetY(enemy.lane),
-		)
+		view.place(this.xFor(enemy), FIELD.laneFeet[enemy.lane])
 		view.setDepth(10)
 		this.views.set(enemy.id, view)
 
@@ -607,8 +509,11 @@ export default class Horde extends Phaser.Scene {
 			ease: 'Back.easeOut',
 		})
 		if (sent) {
-			this.particles.burst(view.x, view.y - 40, COLORS.sent, 22, 260)
-			this.juice.shake(0.3, 120)
+			const at = { x: view.x, y: view.y - 40 }
+			this.projectile(this.hud.inboundAnchor(0), at, COLORS.sent, () => {
+				this.particles.burst(at.x, at.y, COLORS.sent, 22, 260)
+				this.juice.shake(0.3, 120)
+			})
 		}
 	}
 
@@ -617,15 +522,8 @@ export default class Horde extends Phaser.Scene {
 		const view = this.views.get(id)
 		if (!enemy || !view) return
 		view.setLocked(true)
-		this.laneHighlight
-			.setVisible(true)
-			.setPosition(0, this.laneTop(enemy.lane))
-		this.tweens.add({
-			targets: this.hero,
-			y: this.laneFeetY(enemy.lane),
-			duration: 110,
-			ease: 'Quad.easeOut',
-		})
+		this.scenery.focus(enemy.lane)
+		this.moveHero(enemy.lane)
 	}
 
 	private onKey(id: number, correct: boolean): void {
@@ -661,6 +559,19 @@ export default class Horde extends Phaser.Scene {
 		const view = this.views.get(e.id)
 		this.hud.punchCombo()
 		this.playSfx('kill')
+		if (!this.firstKill && !this.versus) {
+			this.firstKill = true
+			this.hud.hint(null)
+		}
+		const combo = this.arena.state.combo
+		const next = COMBO_MILESTONES.find(
+			(m) => m > this.milestone && combo >= m,
+		)
+		if (next) {
+			this.milestone = next
+			this.hud.toast(`x${next} COMBO!`, COLORS.gold)
+			this.juice.flash(0xffb300, 90)
+		}
 		if (!view) return
 		const { x, y } = view.feet
 
@@ -671,7 +582,7 @@ export default class Horde extends Phaser.Scene {
 			e.flawless ? COLORS.gold : 0xffffff,
 			22,
 		)
-		if (e.flawless) this.floatText(x, y - 156, 'FLAWLESS', COLORS.gold, 13)
+		if (e.flawless) this.floatText(x, y - 150, 'FLAWLESS', COLORS.gold, 13)
 		if (!e.killed) return
 
 		this.strike(x, y)
@@ -688,14 +599,17 @@ export default class Horde extends Phaser.Scene {
 	}
 
 	private onSend(kind: SendKind): void {
+		if (!this.versus) return
 		this.sentCount++
 		this.link?.send({ t: 'send', kind })
-		this.hud.feed(
-			`You sent ${kind.toUpperCase()} to ${this.cfg.opponentName}`,
-			COLORS.wave,
+		const from = { x: this.hero.x + 30, y: this.hero.y - 60 }
+		this.floatText(
+			from.x + 40,
+			from.y - 30,
+			`${kind.toUpperCase()} →`,
+			COLORS.sent,
+			14,
 		)
-		this.hud.setRivalStats(this.sentCount, this.blockedCount)
-		const from = { x: this.hero.x + 40, y: this.hero.y - 50 }
 		this.projectile(from, this.hud.rivalAnchor, COLORS.sent, () => {
 			this.hud.pulseRival(COLORS.sent)
 			const a = this.hud.rivalAnchor
@@ -705,42 +619,29 @@ export default class Horde extends Phaser.Scene {
 
 	private onOffset(kind: SendKind): void {
 		this.blockedCount++
-		this.hud.setRivalStats(this.sentCount, this.blockedCount)
-		this.hud.feed(`Blocked an incoming ${kind.toUpperCase()}`, COLORS.good)
-		const a = this.hud.inboundAnchor
-		this.floatText(a.x, a.y + 30, 'BLOCKED', COLORS.good, 16)
-		this.particles.burst(a.x, a.y + 30, COLORS.good, 18, 220)
-		this.hud.setInbound(
-			this.arena.inbound.map((i) => ({
-				kind: i.kind,
-				msLeft: i.landsAtMs - this.arena.clockMs,
-			})),
-		)
+		this.hud.toast(`BLOCKED A ${kind.toUpperCase()}`, COLORS.good)
+		const a = this.hud.inboundAnchor(0)
+		this.particles.burst(a.x, a.y, COLORS.good, 18, 220)
 	}
 
 	private onHit(id: number, lives: number): void {
 		const view = this.views.get(id)
 		if (view) {
 			this.particles.burst(view.x, view.y - 40, COLORS.bad, 24, 300)
+			this.scenery.breach(view.lane)
 			this.views.delete(id)
 			view.vanish()
 		}
 		this.hud.setLives(lives)
 		this.hud.punchLives()
 		this.juice.shake(1, 300)
-		this.juice.flash(0xff0000, 140)
+		this.juice.flash(0xff0000, 160)
 		this.playSfx('hurt')
-		this.tweens.add({
-			targets: this.vignette,
-			alpha: { from: 0.7, to: 0 },
-			duration: 500,
-		})
 		this.hero.play('avatar-hit')
 		this.hero.once(Phaser.Animations.Events.ANIMATION_COMPLETE, () => {
 			if (this.phase !== 'over') this.hero.play('avatar-run')
 		})
 		this.link?.send({ t: 'life', lives })
-		this.hud.feed(`You lost a life. ${lives} left.`, COLORS.bad)
 	}
 
 	private onDead(): void {
@@ -761,7 +662,7 @@ export default class Horde extends Phaser.Scene {
 		if (this.phase === 'over') return
 		switch (m.t) {
 			case 'typing': {
-				this.hud.setRivalTyping(m.word, m.caret, m.lane)
+				this.hud.setRivalTyping(m.word, m.caret)
 				const r = this.rival
 				if (r.startedAt === 0) r.startedAt = this.arena.clockMs
 				// Count every new correct character, whichever word it was on.
@@ -774,18 +675,17 @@ export default class Horde extends Phaser.Scene {
 				return
 			}
 			case 'send': {
-				const from = this.hud.rivalAnchor
-				const to = this.hud.inboundAnchor
-				this.projectile(from, to, COLORS.sent, () =>
+				const to = this.hud.inboundAnchor(this.arena.inbound.length)
+				this.projectile(this.hud.rivalAnchor, to, COLORS.sent, () =>
 					this.apply(this.arena.receive(m.kind)),
 				)
 				return
 			}
 			case 'life':
 				this.rival.lives = m.lives
-				this.hud.setRivalLives(m.lives, this.rival.maxLives)
-				this.hud.feed(
-					`${this.cfg.opponentName} lost a life. ${m.lives} left.`,
+				this.hud.setRivalLives(m.lives)
+				this.hud.toast(
+					`${this.cfg.opponentName.toUpperCase()} LOST A LIFE`,
 					COLORS.gold,
 				)
 				this.hud.pulseRival(COLORS.bad)
@@ -808,6 +708,8 @@ export default class Horde extends Phaser.Scene {
 				fontFamily: 'Retro Font',
 				fontSize: `${size}px`,
 				color: hex(color),
+				stroke: '#0a0818',
+				strokeThickness: 4,
 			})
 			.setOrigin(0.5)
 			.setDepth(32)
@@ -821,9 +723,9 @@ export default class Horde extends Phaser.Scene {
 		})
 	}
 
-	/** The kill: the hero lunges across and a slash flashes on the monster. */
+	/** The kill: the hero lunges and a slash flashes across the monster. */
 	private strike(x: number, y: number): void {
-		const home = this.heroHome
+		const home = FIELD.heroX
 		this.tweens.add({
 			targets: this.hero,
 			x: Math.min(x - 70, home + 220),
@@ -834,7 +736,7 @@ export default class Horde extends Phaser.Scene {
 			onComplete: () => this.hero.setX(home),
 		})
 		const g = this.add.graphics().setDepth(31)
-		g.lineStyle(5, 0xffffff, 1)
+		g.lineStyle(6, 0xffffff, 1)
 		g.beginPath()
 		g.moveTo(x - 46, y - 94)
 		g.lineTo(x + 40, y + 6)
@@ -852,18 +754,24 @@ export default class Horde extends Phaser.Scene {
 		})
 	}
 
-	/** A glowing bolt on a curved path, for sends travelling between players. */
+	/** A glowing bolt on a curved path, for attacks travelling between players. */
 	private projectile(
 		from: { x: number; y: number },
 		to: { x: number; y: number },
 		color: number,
 		onArrive: () => void,
 	): void {
-		const bolt = this.add
-			.rectangle(from.x, from.y, 16, 16, color)
+		const glow = this.add
+			.image(from.x, from.y, 'sc_glow')
+			.setScale(0.9)
+			.setTint(color)
+			.setBlendMode(Phaser.BlendModes.ADD)
 			.setDepth(34)
-		bolt.setStrokeStyle(2, 0xffffff)
-		const ctrl = { x: (from.x + to.x) / 2, y: Math.min(from.y, to.y) - 90 }
+		const bolt = this.add
+			.rectangle(from.x, from.y, 12, 12, 0xffffff)
+			.setDepth(35)
+		bolt.setStrokeStyle(3, color)
+		const ctrl = { x: (from.x + to.x) / 2, y: Math.min(from.y, to.y) - 110 }
 		const p = { t: 0 }
 		this.tweens.add({
 			targets: p,
@@ -872,16 +780,20 @@ export default class Horde extends Phaser.Scene {
 			ease: 'Quad.easeIn',
 			onUpdate: () => {
 				const u = 1 - p.t
-				bolt.x =
+				const x =
 					u * u * from.x + 2 * u * p.t * ctrl.x + p.t * p.t * to.x
-				bolt.y =
+				const y =
 					u * u * from.y + 2 * u * p.t * ctrl.y + p.t * p.t * to.y
+				bolt.setPosition(x, y)
+				glow.setPosition(x, y)
 				bolt.rotation += 0.3
-				this.particles.burst(bolt.x, bolt.y, color, 1, 40)
+				this.particles.burst(x, y, color, 1, 40)
 			},
 			onComplete: () => {
 				bolt.destroy()
-				onArrive()
+				glow.destroy()
+				// A match can end mid-flight; landing then must not touch the arena.
+				if (this.phase !== 'over') onArrive()
 			},
 		})
 	}
@@ -894,52 +806,84 @@ export default class Horde extends Phaser.Scene {
 		this.stopSounds()
 		this.countdownLabel?.destroy()
 		this.countdownLabel = undefined
-		this.laneHighlight.setVisible(false)
+		this.scenery.focus(null)
+		for (const v of this.views.values()) v.setLocked(false)
 
 		if (!youWon) {
 			this.hero.play('avatar-death')
+			this.scenery.extinguish()
 			this.juice.shake(1, 400)
 		} else {
 			this.juice.flash(0x00e676, 200)
 		}
-		for (const v of this.views.values()) v.setLocked(false)
 
-		const versus = this.cfg.mode === 'versus'
 		const s = this.arena.state
-		const summary: GameOverSummary = {
-			score: s.score,
-			wpm: s.wpm,
-			accuracy: s.accuracy,
-			combo: s.maxCombo,
-			words: s.wordsCompleted,
-			level: s.level,
-			durationSec: this.arena.clockMs / 1000,
-			isRecord: false,
-			difficulty: DIFFICULTIES[this.cfg.difficulty],
-			title: versus
-				? youWon
-					? {
-							text:
-								reason === 'forfeit' ? 'THEY LEFT' : 'VICTORY',
-							color: '#00e676',
-						}
-					: { text: 'DEFEATED', color: '#ff5252' }
-				: undefined,
-			retryLabel: this.cfg.online ? '[ LOBBY ]  ⏎' : undefined,
-			retry: () => this.rematch(),
-			menu: () => {
-				this.link?.close()
-				window.dispatchEvent(new CustomEvent('returnToMenu'))
-			},
+		const durationMs = this.arena.clockMs
+		const stats: [string, string][] = [
+			['WPM', String(s.wpm)],
+			['ACCURACY', `${s.accuracy}%`],
+			['BEST COMBO', `x${s.maxCombo}`],
+		]
+		let summary: RunSummary
+		const menu = (): void => {
+			this.link?.close()
+			window.dispatchEvent(new CustomEvent('returnToMenu'))
 		}
-		this.time.delayedCall(youWon ? 500 : 900, () => {
-			const modal = new GameOverModal(this, summary)
-			this.children.add(modal)
-			modal.setDepth(100)
-		})
+		if (this.versus) {
+			if (this.cfg.online) saveDuel(youWon)
+			summary = {
+				title: youWon
+					? reason === 'forfeit'
+						? 'THEY LEFT'
+						: 'VICTORY'
+					: 'DEFEATED',
+				titleColor: youWon ? COLORS.good : COLORS.bad,
+				score: s.score,
+				scoreNote: youWon
+					? `YOU OUTLASTED ${this.cfg.opponentName.toUpperCase()}`
+					: `${this.cfg.opponentName.toUpperCase()} OUTLASTED YOU`,
+				scoreNoteColor: youWon ? COLORS.gold : 0xa59bd0,
+				stats: [
+					...stats,
+					['SENT', String(this.sentCount)],
+					['BLOCKED', String(this.blockedCount)],
+				],
+				againLabel: this.cfg.online ? 'ENTER  lobby' : 'ENTER  rematch',
+				again: () => this.rematch(),
+				menu,
+			}
+		} else {
+			const previous = saveEndlessRun({
+				score: s.score,
+				wpm: s.wpm,
+				maxCombo: s.maxCombo,
+				words: s.wordsCompleted,
+				durationMs,
+			})
+			const record = s.score > previous && s.score > 0
+			summary = {
+				title: 'GAME OVER',
+				titleColor: COLORS.bad,
+				score: s.score,
+				scoreNote: record ? 'NEW HIGH SCORE!' : `HI ${pad(previous)}`,
+				scoreNoteColor: record ? COLORS.gold : 0xa59bd0,
+				stats: [
+					...stats,
+					['WORDS', String(s.wordsCompleted)],
+					['TIME', clock(durationMs)],
+				],
+				againLabel: 'SPACE  run again',
+				again: () => this.rematch(),
+				menu,
+			}
+		}
+		this.time.delayedCall(
+			youWon ? 500 : 900,
+			() => new RunOverlay(this, summary),
+		)
 	}
 
-	/** Practice and solo restart with a new deal. Live rooms go via the lobby. */
+	/** Endless and practice restart with a new deal. Live rooms go via the lobby. */
 	private rematch(): void {
 		this.link?.close()
 		window.dispatchEvent(
@@ -949,15 +893,10 @@ export default class Horde extends Phaser.Scene {
 
 	// ------------------------------------------------------------------ pause
 
-	/** Alt-tabbing away pauses a solo run. A live match cannot pause. */
+	/** Alt-tabbing away pauses an endless run. A live match cannot pause. */
 	private onAutoPause(): void {
-		if (
-			this.cfg.mode === 'solo' &&
-			this.phase === 'running' &&
-			!this.paused
-		) {
+		if (!this.versus && this.phase === 'running' && !this.paused)
 			this.pause()
-		}
 	}
 
 	private togglePause(): void {
@@ -1040,7 +979,6 @@ export default class Horde extends Phaser.Scene {
 		this.countdownLabel?.destroy()
 		for (const v of this.views.values()) v.destroy()
 		this.views.clear()
-		this.bgLayers = []
 		this.input.keyboard?.removeAllListeners()
 		this.phase = 'over'
 	}

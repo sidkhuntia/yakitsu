@@ -1,39 +1,22 @@
-import type { DifficultyId } from './tuning'
-
-export interface ScoreEntry {
-	score: number
-	date: string
-	wpm?: number
-	accuracy?: number
-	difficulty?: DifficultyId
-}
-
-export interface DifficultyRecord {
-	bestScore: number
-	bestWPM: number
-	bestAccuracy: number
+export interface EndlessRecord {
+	best: number
+	bestWpm: number
 	longestCombo: number
 	runs: number
 	words: number
+	playMs: number
+}
+
+export interface DuelRecord {
+	wins: number
+	losses: number
 }
 
 export interface SaveData {
 	version: number
-	bestScore: number
-	lastScores: ScoreEntry[]
-	bestWPM: number
-	bestAccuracy: number
-	totalWordsTyped: number
-	longestCombo: number
-	totalRuns: number
-	totalPlayMs: number
-	/** Per-difficulty records power the "PB" rows on the menu. */
-	records: Record<DifficultyId, DifficultyRecord>
+	endless: EndlessRecord
+	duels: DuelRecord
 	settings: Settings
-	unlocks: {
-		/** Combo milestones already celebrated, so banners fire once each. */
-		seenMilestones: number[]
-	}
 }
 
 export interface Settings {
@@ -51,69 +34,52 @@ export interface Settings {
 
 export interface RunStats {
 	score: number
-	wpm?: number
-	accuracy?: number
-	wordsCompleted?: number
-	maxCombo?: number
-	difficulty?: DifficultyId
-	durationMs?: number
+	wpm: number
+	maxCombo: number
+	words: number
+	durationMs: number
 }
 
 const STORAGE_KEY = 'yatiksu-save-v1'
-const VERSION = 2
+const VERSION = 3
 
-const emptyRecord = (): DifficultyRecord => ({
-	bestScore: 0,
-	bestWPM: 0,
-	bestAccuracy: 0,
+const emptyEndless = (): EndlessRecord => ({
+	best: 0,
+	bestWpm: 0,
 	longestCombo: 0,
 	runs: 0,
 	words: 0,
+	playMs: 0,
 })
 
-const DEFAULT_SAVE_DATA: SaveData = {
-	version: VERSION,
-	bestScore: 0,
-	lastScores: [],
-	bestWPM: 0,
-	bestAccuracy: 0,
-	totalWordsTyped: 0,
-	longestCombo: 0,
-	totalRuns: 0,
-	totalPlayMs: 0,
-	records: {
-		easy: emptyRecord(),
-		medium: emptyRecord(),
-		hard: emptyRecord(),
-		'i-am-god': emptyRecord(),
-	},
-	settings: {
-		muted: false,
-		musicVolume: 0.35,
-		sfxVolume: 0.8,
-		dyslexicFont: false,
-		lockInputOnMistake: false,
-		showDangerZone: true,
-		screenShake: true,
-		assistLevel: 1,
-	},
-	unlocks: { seenMilestones: [] },
+const DEFAULT_SETTINGS: Settings = {
+	muted: false,
+	musicVolume: 0.35,
+	sfxVolume: 0.8,
+	dyslexicFont: false,
+	lockInputOnMistake: false,
+	showDangerZone: true,
+	screenShake: true,
+	assistLevel: 1,
 }
+
+const num = (v: unknown): number =>
+	typeof v === 'number' && Number.isFinite(v) ? v : 0
 
 /**
  * Read + repair the save blob.
  *
  * Every field is defaulted individually so a partially-written or older save
- * can never crash the boot path.
+ * can never crash the boot path. Saves from before v3 keep their settings;
+ * their classic-mode scores do not carry over, since endless scores differently.
  */
 export function loadData(): SaveData {
 	const fallback: SaveData = {
-		...DEFAULT_SAVE_DATA,
-		records: { ...DEFAULT_SAVE_DATA.records },
-		settings: { ...DEFAULT_SAVE_DATA.settings },
-		unlocks: { seenMilestones: [] },
+		version: VERSION,
+		endless: emptyEndless(),
+		duels: { wins: 0, losses: 0 },
+		settings: { ...DEFAULT_SETTINGS },
 	}
-
 	let raw: string | null = null
 	try {
 		raw = localStorage.getItem(STORAGE_KEY)
@@ -122,29 +88,26 @@ export function loadData(): SaveData {
 		return fallback
 	}
 	if (!raw) return fallback
-
 	try {
 		const parsed = JSON.parse(raw) as Partial<SaveData>
-		const records = { ...fallback.records }
-		for (const key of Object.keys(records) as DifficultyId[]) {
-			records[key] = { ...emptyRecord(), ...parsed.records?.[key] }
-		}
+		const e =
+			(parsed.version === VERSION ? parsed.endless : undefined) ?? {}
+		const d = (parsed.version === VERSION ? parsed.duels : undefined) ?? {}
 		return {
-			...fallback,
-			...parsed,
 			version: VERSION,
-			records,
-			settings: { ...fallback.settings, ...parsed.settings },
-			unlocks: {
-				seenMilestones: Array.isArray(parsed.unlocks?.seenMilestones)
-					? parsed.unlocks.seenMilestones.filter(
-							(n): n is number => typeof n === 'number',
-						)
-					: [],
+			endless: {
+				best: num((e as EndlessRecord).best),
+				bestWpm: num((e as EndlessRecord).bestWpm),
+				longestCombo: num((e as EndlessRecord).longestCombo),
+				runs: num((e as EndlessRecord).runs),
+				words: num((e as EndlessRecord).words),
+				playMs: num((e as EndlessRecord).playMs),
 			},
-			lastScores: Array.isArray(parsed.lastScores)
-				? parsed.lastScores.slice(0, 10)
-				: [],
+			duels: {
+				wins: num((d as DuelRecord).wins),
+				losses: num((d as DuelRecord).losses),
+			},
+			settings: { ...DEFAULT_SETTINGS, ...parsed.settings },
 		}
 	} catch {
 		return fallback
@@ -155,74 +118,38 @@ function persist(data: SaveData): void {
 	try {
 		localStorage.setItem(STORAGE_KEY, JSON.stringify(data))
 	} catch {
-		// Storage full or blocked — the run still plays, it just isn't recorded.
+		// Storage full or blocked: the run still plays, it just isn't recorded.
 	}
 }
 
-/** @returns true if this run set a new personal best for its difficulty. */
-export function saveRun(stats: RunStats | number): boolean {
+/** Record a finished endless run. @returns the previous best, for the results screen. */
+export function saveEndlessRun(run: RunStats): number {
 	const data = loadData()
-	const run: RunStats = typeof stats === 'number' ? { score: stats } : stats
-	const difficulty: DifficultyId = run.difficulty ?? 'medium'
-
-	const record = data.records[difficulty] ?? emptyRecord()
-	const isRecord = run.score > record.bestScore
-
-	data.bestScore = Math.max(data.bestScore, run.score)
-	if (run.wpm !== undefined) data.bestWPM = Math.max(data.bestWPM, run.wpm)
-	if (run.accuracy !== undefined) {
-		data.bestAccuracy = Math.max(data.bestAccuracy, run.accuracy)
-	}
-	if (run.wordsCompleted !== undefined) {
-		data.totalWordsTyped += run.wordsCompleted
-		record.words += run.wordsCompleted
-	}
-	if (run.maxCombo !== undefined) {
-		data.longestCombo = Math.max(data.longestCombo, run.maxCombo)
-		record.longestCombo = Math.max(record.longestCombo, run.maxCombo)
-	}
-	if (run.wpm !== undefined)
-		record.bestWPM = Math.max(record.bestWPM, run.wpm)
-	if (run.accuracy !== undefined) {
-		record.bestAccuracy = Math.max(record.bestAccuracy, run.accuracy)
-	}
-	record.bestScore = Math.max(record.bestScore, run.score)
-	record.runs++
-	data.records[difficulty] = record
-
-	data.totalRuns++
-	data.totalPlayMs += run.durationMs ?? 0
-
-	data.lastScores.unshift({
-		score: run.score,
-		date: new Date().toISOString(),
-		wpm: run.wpm,
-		accuracy: run.accuracy,
-		difficulty,
-	})
-	data.lastScores = data.lastScores.slice(0, 10)
-
+	const e = data.endless
+	const previous = e.best
+	e.best = Math.max(e.best, run.score)
+	e.bestWpm = Math.max(e.bestWpm, run.wpm)
+	e.longestCombo = Math.max(e.longestCombo, run.maxCombo)
+	e.runs++
+	e.words += run.words
+	e.playMs += run.durationMs
 	persist(data)
-	return isRecord
+	return previous
+}
+
+/** Count a finished duel against a friend. Practice bouts are not recorded. */
+export function saveDuel(won: boolean): DuelRecord {
+	const data = loadData()
+	if (won) data.duels.wins++
+	else data.duels.losses++
+	persist(data)
+	return data.duels
 }
 
 export function clearHighscores(): void {
 	const data = loadData()
-	data.bestScore = 0
-	data.lastScores = []
-	data.bestWPM = 0
-	data.bestAccuracy = 0
-	data.totalWordsTyped = 0
-	data.longestCombo = 0
-	data.totalRuns = 0
-	data.totalPlayMs = 0
-	data.records = {
-		easy: emptyRecord(),
-		medium: emptyRecord(),
-		hard: emptyRecord(),
-		'i-am-god': emptyRecord(),
-	}
-	data.unlocks = { seenMilestones: [] }
+	data.endless = emptyEndless()
+	data.duels = { wins: 0, losses: 0 }
 	persist(data)
 }
 
@@ -230,18 +157,6 @@ export function updateSettings(patch: Partial<Settings>): void {
 	const data = loadData()
 	data.settings = { ...data.settings, ...patch }
 	persist(data)
-}
-
-/** Mark a combo milestone as celebrated. @returns true the first time only. */
-export function claimMilestone(milestone: number): boolean {
-	const data = loadData()
-	if (data.unlocks.seenMilestones.includes(milestone)) return false
-	data.unlocks.seenMilestones.push(milestone)
-	if (data.unlocks.seenMilestones.length > 64) {
-		data.unlocks.seenMilestones = data.unlocks.seenMilestones.slice(-64)
-	}
-	persist(data)
-	return true
 }
 
 export { STORAGE_KEY }

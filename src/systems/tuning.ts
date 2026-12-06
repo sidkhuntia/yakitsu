@@ -60,6 +60,33 @@ export const DIFFICULTIES: Record<DifficultyId, DifficultyProfile> = {
 	},
 }
 
+/** Endless starts gentle and never stops getting faster. */
+export const ENDLESS: DifficultyProfile = { ...DIFFICULTIES.easy, lives: 3 }
+
+export const ENDLESS_PACE = {
+	startWpm: 22,
+	/** A quick early climb, so a good typist is busy within a minute. */
+	surgeWpm: 26,
+	surgeMs: 80_000,
+	/** Then a steady climb with no ceiling: everyone falls eventually. */
+	perMinuteWpm: 7,
+}
+
+/** The WPM the endless wave demands at a match time. */
+export function endlessWpm(atMs: number): number {
+	const p = ENDLESS_PACE
+	return (
+		p.startWpm +
+		p.surgeWpm * (1 - Math.exp(-atMs / p.surgeMs)) +
+		(p.perMinuteWpm * atMs) / 60_000
+	)
+}
+
+/** Endless pace curve, in ms per character (5 characters to a word). */
+export function endlessMsPerChar(atMs: number): number {
+	return 60_000 / (endlessWpm(atMs) * 5)
+}
+
 export const TUNING = {
 	/** Fixed reading/reaction allowance added to every word's budget. */
 	reactionMs: 620,

@@ -25,8 +25,6 @@ export interface Settings {
 	musicVolume: number
 	sfxVolume: number
 	dyslexicFont: boolean
-	lockInputOnMistake: boolean
-	showDangerZone: boolean
 	screenShake: boolean
 	/** Caps monster speed as a fraction of the fair budget. 1 = fair, <1 = easier. */
 	assistLevel: number
@@ -57,8 +55,6 @@ const DEFAULT_SETTINGS: Settings = {
 	musicVolume: 0.35,
 	sfxVolume: 0.8,
 	dyslexicFont: false,
-	lockInputOnMistake: false,
-	showDangerZone: true,
 	screenShake: true,
 	assistLevel: 1,
 }

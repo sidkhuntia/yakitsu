@@ -193,6 +193,7 @@ export class EnemyView extends Phaser.GameObjects.Container {
 	private shielded: boolean
 	private readonly kind: EnemyKind
 
+	private readonly sent: boolean
 	private tagBaseY = 0
 	private tagLift = 0
 
@@ -210,7 +211,7 @@ export class EnemyView extends Phaser.GameObjects.Container {
 		const sent = enemy.origin === 'sent'
 		const accent = sent ? COLORS.sent : COLORS.wave
 
-		this.spriteScale = (enemy.kind === 'swarm' ? 1.45 : 1.8) * laneScale
+		this.spriteScale = (enemy.kind === 'swarm' ? 1.6 : 2) * laneScale
 		this.shielded = enemy.shield > 0
 
 		this.sprite = scene.add
@@ -219,7 +220,8 @@ export class EnemyView extends Phaser.GameObjects.Container {
 			.setOrigin(0.5, 0.73)
 			.setScale(this.spriteScale)
 			.setFlipX(true)
-		if (sent) this.sprite.setTint(COLORS.sent)
+		this.sent = sent
+		this.restoreTint()
 		this.playLoop()
 
 		// The art fills only the middle of its 150px frame: ~36px of body per
@@ -355,8 +357,22 @@ export class EnemyView extends Phaser.GameObjects.Container {
 	}
 
 	/** Brief recoil on a correct key. */
+	private restoreTint(): void {
+		if (this.sent) this.sprite.setTint(COLORS.sent)
+		else this.sprite.clearTint()
+	}
+
+	/** A one-frame white flash: the impact of a keystroke. */
+	private flash(): void {
+		this.sprite.setTintFill(0xffffff)
+		this.scene.time.delayedCall(50, () => {
+			if (this.active) this.restoreTint()
+		})
+	}
+
 	hit(): void {
 		if (this.dying) return
+		this.flash()
 		const s = slug(this.sheet)
 		this.sprite.setTexture(`monster_${this.sheet}_hit`)
 		this.sprite.play(`monster-${s}-hit`)

@@ -35,6 +35,8 @@ const TYPING_SEND_MS = 90
 const TAG_STACK_PX = 34
 
 const COMBO_MILESTONES = [10, 25, 50, 100]
+/** Combo at which the shrine catches fire. */
+const FEVER_COMBO = 20
 
 /**
  * `?debug` exposes the scene to test scripts. Read at load, because the lobby
@@ -86,6 +88,7 @@ export default class Horde extends Phaser.Scene {
 	private level = 1
 	private firstKill = false
 	private milestone = 0
+	private fever = false
 
 	private rival = {
 		lives: 0,
@@ -157,6 +160,7 @@ export default class Horde extends Phaser.Scene {
 		this.level = 1
 		this.firstKill = false
 		this.milestone = 0
+		this.fever = false
 		this.lastTyping = ''
 
 		this.juice = new Juice(this, this.settings.screenShake)
@@ -257,6 +261,7 @@ export default class Horde extends Phaser.Scene {
 			.setOrigin(0.5)
 			.setDepth(45)
 		this.countdownLabel = label
+		if (this.versus) this.faceOff()
 		const steps = this.versus ? ['3', '2', '1'] : ['READY']
 		const stepMs = Math.max(300, this.cfg.countdownMs / steps.length)
 
@@ -274,6 +279,61 @@ export default class Horde extends Phaser.Scene {
 			})
 		}
 		run(0)
+	}
+
+	/** The duel intro: both names facing off over the countdown. */
+	private faceOff(): void {
+		const style = (color: string) => ({
+			fontFamily: 'Retro Font',
+			fontSize: '40px',
+			color,
+			stroke: '#0a0818',
+			strokeThickness: 8,
+		})
+		const you = this.add
+			.text(600, 214, 'YOU', style(hex(COLORS.wave)))
+			.setOrigin(1, 0.5)
+			.setDepth(45)
+		const vs = this.add
+			.text(640, 214, 'VS', style(hex(COLORS.sent)))
+			.setOrigin(0.5)
+			.setDepth(45)
+			.setFontSize(26)
+		const them = this.add
+			.text(
+				680,
+				214,
+				this.cfg.opponentName.toUpperCase().slice(0, 12),
+				style(hex(COLORS.gold)),
+			)
+			.setOrigin(0, 0.5)
+			.setDepth(45)
+		this.tweens.add({
+			targets: you,
+			x: { from: 300, to: 600 },
+			duration: 380,
+			ease: 'Back.easeOut',
+		})
+		this.tweens.add({
+			targets: them,
+			x: { from: 980, to: 680 },
+			duration: 380,
+			ease: 'Back.easeOut',
+		})
+		this.tweens.add({
+			targets: vs,
+			scale: { from: 3, to: 1 },
+			duration: 300,
+			delay: 260,
+			ease: 'Back.easeOut',
+		})
+		this.tweens.add({
+			targets: [you, vs, them],
+			alpha: 0,
+			delay: this.cfg.countdownMs,
+			duration: 300,
+			onComplete: () => [you, vs, them].forEach((t) => t.destroy()),
+		})
 	}
 
 	private go(label: Phaser.GameObjects.Text): void {
@@ -360,6 +420,13 @@ export default class Horde extends Phaser.Scene {
 		this.hud.setClock(this.arena.clockMs)
 		this.hud.setStats(s.combo, s.wpm, s.accuracy)
 		this.hud.setCharge(this.arena.flawlessStreak)
+		const fever = s.combo >= FEVER_COMBO
+		if (fever && !this.fever) {
+			this.hud.toast('SPIRIT FEVER!', 0xffc14d)
+			this.playSfx('levelup', 1.2)
+		}
+		this.fever = fever
+		this.scenery.setFever(fever)
 		this.hud.setInbound(
 			this.arena.inbound.map((i) => ({
 				kind: i.kind,
@@ -568,6 +635,7 @@ export default class Horde extends Phaser.Scene {
 			this.hud.hint(null)
 		}
 		const combo = this.arena.state.combo
+		if (combo < this.milestone) this.milestone = 0
 		const next = COMBO_MILESTONES.find(
 			(m) => m > this.milestone && combo >= m,
 		)

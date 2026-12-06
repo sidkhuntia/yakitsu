@@ -83,6 +83,8 @@ export class Scenery {
 	private readonly wardGlow: Phaser.GameObjects.Image
 	private wardPhase = 0
 	private readonly stars: Phaser.GameObjects.Image[] = []
+	private readonly embers: Phaser.GameObjects.Particles.ParticleEmitter
+	private fever = false
 
 	constructor(private readonly scene: Phaser.Scene) {
 		ensureTextures(scene)
@@ -201,6 +203,20 @@ export class Scenery {
 		})
 
 		this.ambient()
+		this.embers = add
+			.particles(0, 0, 'sc_px', {
+				x: { min: FIELD.barrierX - 30, max: 1280 },
+				y: { min: FIELD.laneFeet[0], max: FIELD.laneFeet[3] },
+				lifespan: 1400,
+				speedY: { min: -90, max: -40 },
+				speedX: { min: -20, max: 20 },
+				scale: { start: 2, end: 0 },
+				tint: [0xffc14d, 0xff8a3d, 0xfff0b0],
+				blendMode: Phaser.BlendModes.ADD,
+				frequency: 40,
+				emitting: false,
+			})
+			.setDepth(7)
 	}
 
 	private layer(
@@ -231,19 +247,17 @@ export class Scenery {
 			speedX: { min: -14, max: 14 },
 			speedY: { min: -18, max: 6 },
 			scale: { min: 1, max: 2 },
+			// Fade in and out over each firefly's life.
 			alpha: {
-				start: 0,
-				end: 0,
-				ease: (t: number) => Math.sin(t * Math.PI),
+				onEmit: () => 0,
+				onUpdate: (_p: unknown, _k: string, t: number) =>
+					Math.sin(t * Math.PI) * 0.9,
 			},
 			tint: [0xd8ff7a, 0xfff2a8, 0x9dffd8],
 			blendMode: Phaser.BlendModes.ADD,
 			frequency: 160,
 			quantity: 1,
-		})
-			.setDepth(6)
-			// The alpha ease above rises and falls; scale the peak.
-			.setAlpha(0.9)
+		}).setDepth(6)
 		add.particles(0, 0, 'sc_px', {
 			x: { min: 200, max: 1500 },
 			y: -10,
@@ -296,7 +310,9 @@ export class Scenery {
 		})
 		this.scene.time.delayedCall(380, () => {
 			glow.setTint(0xffb347)
-			this.wardGlow.setTint(0x64ffda).setAlpha(0.18)
+			this.wardGlow
+				.setTint(this.fever ? 0xffc14d : 0x64ffda)
+				.setAlpha(this.fever ? 0.42 : 0.18)
 		})
 	}
 
@@ -305,6 +321,19 @@ export class Scenery {
 		this.lanternGlows.forEach((g, i) =>
 			g.setScale((i === lane ? 1.9 : 1.3) * FIELD.laneScale[i] * S),
 		)
+	}
+
+	/** A long flawless combo: the ward burns gold and embers rise off the field. */
+	setFever(on: boolean): void {
+		if (on === this.fever) return
+		this.fever = on
+		this.wardGlow.setTint(on ? 0xffc14d : 0x64ffda)
+		this.scene.tweens.add({
+			targets: this.wardGlow,
+			alpha: on ? 0.42 : 0.18,
+			duration: 300,
+		})
+		this.embers.emitting = on
 	}
 
 	/** On defeat, every lantern goes dark. */

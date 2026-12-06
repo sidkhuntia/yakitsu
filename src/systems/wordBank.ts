@@ -20,7 +20,14 @@ export class WordBank {
 	/** Last few words drawn, per tier, to avoid immediate repeats. */
 	private readonly recent: string[][] = []
 
-	constructor(thesaurus: Thesaurus | undefined) {
+	/**
+	 * @param rng  defaults to `Math.random`; pass a seeded stream for versus so
+	 *             both players are dealt the same words.
+	 */
+	constructor(
+		thesaurus: Thesaurus | undefined,
+		private readonly rng: () => number = Math.random,
+	) {
 		this.pools = WORD_TIERS.map((tier) => {
 			const raw = thesaurus?.[tier.name] ?? []
 			return raw
@@ -38,8 +45,11 @@ export class WordBank {
 	}
 
 	pick(wordsCompleted: number): string {
-		const tierIndex = tierForWordsCompleted(wordsCompleted)
+		return this.pickTier(tierForWordsCompleted(wordsCompleted))
+	}
 
+	/** Draw from a specific tier (falls back downward if it is empty). */
+	pickTier(tierIndex: number): string {
 		// Walk down to the nearest non-empty pool so a missing bucket degrades
 		// gracefully instead of returning garbage.
 		for (let i = tierIndex; i >= 0; i--) {
@@ -60,7 +70,7 @@ export class WordBank {
 				? pool.filter((w) => !seen.includes(w))
 				: pool
 
-		const word = candidates[Math.floor(Math.random() * candidates.length)]
+		const word = candidates[Math.floor(this.rng() * candidates.length)]
 
 		seen.unshift(word)
 		if (seen.length > 3) seen.length = 3

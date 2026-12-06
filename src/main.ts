@@ -1,7 +1,12 @@
 import Phaser from 'phaser'
 import Boot from './scenes/Boot'
 import Play from './scenes/Play'
+import Horde from './scenes/Horde'
+import { BotLink } from './net/botLink'
+import type { MatchConfig } from './net/link'
+import { DIFFICULTIES, type DifficultyId } from './systems/tuning'
 import { initMenu } from './menu'
+import { initLobby, type StartOnlineDetail } from './lobby'
 import './style.css'
 
 const GAME_WIDTH = 1280
@@ -25,7 +30,7 @@ const config: Phaser.Types.Core.GameConfig = {
 	// No Arcade physics: collision is explicit AABB in the Play scene, which
 	// avoids the scale/offset interaction that made the old hitboxes a guessing
 	// game.
-	scene: [Boot, Play],
+	scene: [Boot, Play, Horde],
 }
 
 const game = new Phaser.Game(config)
@@ -36,16 +41,21 @@ const game = new Phaser.Game(config)
  * missing-texture and missing-audio failures on a fast click.
  */
 let assetsReady = false
-let pendingDifficulty: string | null = null
+type Mode = 'classic' | 'horde' | 'bot'
+let pendingRun: { difficulty: string; mode: Mode } | null = null
+let lastRun: { difficulty: string; mode: Mode } = {
+	difficulty: 'medium',
+	mode: 'classic',
+}
 
 // Registered synchronously after the Game is constructed, so it is always in
 // place before Boot reaches create().
 game.events.on('yk-assets-ready', () => {
 	assetsReady = true
-	if (pendingDifficulty) {
-		const d = pendingDifficulty
-		pendingDifficulty = null
-		startRun(d)
+	if (pendingRun) {
+		const r = pendingRun
+		pendingRun = null
+		startRun(r.difficulty, r.mode)
 	}
 })
 
@@ -98,12 +108,59 @@ function refreshHighScore(): void {
 	}
 }
 
+/** Words a practice bot draws from: the 4-8 letter tiers, upper case. */
+function botWords(): string[] {
+	const t = window.THESAURUS
+	if (!t) return []
+	return [...(t.small ?? []), ...(t.medium ?? [])].map((w) => w.toUpperCase())
+}
+
+/** Config for a solo horde or a practice match against a bot. */
+function buildMatch(difficulty: string, mode: 'horde' | 'bot'): MatchConfig {
+	const id = (
+		difficulty in DIFFICULTIES ? difficulty : 'medium'
+	) as DifficultyId
+	const seed = (Math.random() * 0xffffffff) >>> 0
+	const versus = mode === 'bot'
+	return {
+		mode: versus ? 'versus' : 'solo',
+		seed,
+		difficulty: id,
+		playerIndex: 0,
+		opponentName: 'Bot',
+		countdownMs: 3000,
+		link: versus
+			? new BotLink({
+					// Slower than the difficulty's gate pace so practice is winnable.
+					wpm: Math.round(
+						(60000 / DIFFICULTIES[id].msPerChar / 5) * 0.85,
+					),
+					lives: DIFFICULTIES[id].lives,
+					words: botWords(),
+					seed: seed ^ 0x5bd1e995,
+					leakChance: 0.22,
+				})
+			: null,
+	}
+}
+
 /** Boot a run at the given difficulty, always from a clean scene. */
-function startRun(difficulty: string): void {
+function startRun(difficulty: string, mode: Mode = 'classic'): void {
+	lastRun = { difficulty, mode }
 	game.registry.set('difficulty', difficulty)
-	const play = game.scene.getScene('Play')
-	if (play?.scene.isActive()) play.scene.restart()
-	else game.scene.start('Play')
+	const key = mode === 'classic' ? 'Play' : 'Horde'
+	// Only one gameplay scene runs at a time.
+	for (const other of ['Play', 'Horde']) {
+		if (other !== key && game.scene.getScene(other)?.scene.isActive()) {
+			game.scene.stop(other)
+		}
+	}
+	if (mode !== 'classic') {
+		game.registry.set('match', buildMatch(difficulty, mode))
+	}
+	const scene = game.scene.getScene(key)
+	if (scene?.scene.isActive()) scene.scene.restart()
+	else game.scene.start(key)
 }
 
 function getCanvas(): HTMLCanvasElement | null {
@@ -207,8 +264,33 @@ function rescale(): void {
 	game.scale.refresh()
 }
 
+/** Start a live match from the lobby. The room client stays alive for a rematch. */
+function startOnlineRun(d: StartOnlineDetail): void {
+	game.registry.set('difficulty', d.start.difficulty)
+	game.registry.set('match', {
+		mode: 'versus',
+		seed: d.start.seed,
+		difficulty: d.start.difficulty,
+		playerIndex: d.client.slot ?? 0,
+		opponentName: d.opponentName,
+		countdownMs: d.start.countdownMs,
+		link: d.client.matchLink(),
+		handicap: d.start.handicap,
+		online: true,
+	} satisfies MatchConfig)
+	for (const other of ['Play', 'Horde']) {
+		if (other !== 'Horde' && game.scene.getScene(other)?.scene.isActive()) {
+			game.scene.stop(other)
+		}
+	}
+	const scene = game.scene.getScene('Horde')
+	if (scene?.scene.isActive()) scene.scene.restart()
+	else game.scene.start('Horde')
+}
+
 window.addEventListener('DOMContentLoaded', () => {
 	initMenu()
+	initLobby()
 
 	// Keep the canvas fitted to the window. Debounced: resize fires in bursts
 	// while dragging, and every pass does a forced layout read.
@@ -229,29 +311,55 @@ window.addEventListener('DOMContentLoaded', () => {
 	// The inline menu script in index.html dispatches these once the player has
 	// chosen a difficulty.
 	window.addEventListener('startGame', (e) => {
-		const detail = (e as CustomEvent<{ difficulty?: string }>).detail
+		const detail = (e as CustomEvent<{ difficulty?: string; mode?: Mode }>)
+			.detail
 		const difficulty = detail?.difficulty ?? 'medium'
+		const mode: Mode = detail?.mode ?? 'classic'
 
 		setScreen('landing-screen', false)
 		setScreen('game-screen', true)
 
 		if (!assetsReady) {
-			pendingDifficulty = difficulty
+			pendingRun = { difficulty, mode }
 			return
 		}
-		startRun(difficulty)
+		startRun(difficulty, mode)
+	})
+
+	// "Play again" from a horde or practice results screen.
+	window.addEventListener('hordeRematch', () =>
+		startRun(lastRun.difficulty, lastRun.mode),
+	)
+
+	window.addEventListener('startOnline', (e) => {
+		const d = (e as CustomEvent<StartOnlineDetail>).detail
+		setScreen('landing-screen', false)
+		setScreen('game-screen', true)
+		if (!assetsReady) {
+			// Boot is still loading; start once it finishes.
+			game.events.once('yk-assets-ready', () => startOnlineRun(d))
+			return
+		}
+		startOnlineRun(d)
+	})
+
+	// Results screen -> the room's lobby. The lobby screen shows itself.
+	window.addEventListener('onlineLobby', () => {
+		const s = game.scene.getScene('Horde')
+		if (s?.scene.isActive()) game.scene.stop('Horde')
+		setScreen('game-screen', false)
 	})
 
 	window.addEventListener('returnToMenu', () => {
 		if (document.fullscreenElement)
 			void document.exitFullscreen().catch(() => {})
 
-		for (const key of ['Play']) {
+		for (const key of ['Play', 'Horde']) {
 			const s = game.scene.getScene(key)
 			if (s?.scene.isActive()) game.scene.stop(key)
 		}
 
-		pendingDifficulty = null
+		pendingRun = null
 		setScreen('game-screen', false)
 		setScreen('landing-screen', true)
 	})

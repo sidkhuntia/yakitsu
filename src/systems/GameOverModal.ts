@@ -12,12 +12,17 @@ export interface GameOverSummary {
 	durationSec: number
 	isRecord: boolean
 	difficulty: DifficultyProfile
-	personalBests: {
+	/** Overrides the default RUN OVER / NEW RECORD heading (e.g. versus). */
+	title?: { text: string; color: string }
+	/** Omit for modes that keep no records (horde, versus): hides the "best" column. */
+	personalBests?: {
 		score: number
 		wpm: number
 		accuracy: number
 		combo: number
 	}
+	/** Text for the primary button; defaults to RETRY. */
+	retryLabel?: string
 	retry: () => void
 	menu: () => void
 }
@@ -69,11 +74,14 @@ export class GameOverModal extends Phaser.GameObjects.Container {
 			.text(
 				cx,
 				cy - panelH / 2 + 44,
-				summary.isRecord ? 'NEW RECORD' : 'RUN OVER',
+				summary.title?.text ??
+					(summary.isRecord ? 'NEW RECORD' : 'RUN OVER'),
 				{
 					fontFamily: 'Retro Font',
 					fontSize: '34px',
-					color: summary.isRecord ? '#00e676' : '#ff5252',
+					color:
+						summary.title?.color ??
+						(summary.isRecord ? '#00e676' : '#ff5252'),
 				},
 			)
 			.setOrigin(0.5)
@@ -111,18 +119,11 @@ export class GameOverModal extends Phaser.GameObjects.Container {
 		// Stat grid: this run vs personal best for the same difficulty.
 		const gridY = cy - 20
 		const colX = [cx - 130, cx, cx + 130]
-		const stats: Array<[string, string, string]> = [
-			['wpm', String(summary.wpm), String(summary.personalBests.wpm)],
-			[
-				'acc',
-				`${summary.accuracy}%`,
-				`${summary.personalBests.accuracy}%`,
-			],
-			[
-				'combo',
-				String(summary.combo),
-				String(summary.personalBests.combo),
-			],
+		const pb = summary.personalBests
+		const stats: Array<[string, string, string | null]> = [
+			['wpm', String(summary.wpm), pb ? String(pb.wpm) : null],
+			['acc', `${summary.accuracy}%`, pb ? `${pb.accuracy}%` : null],
+			['combo', String(summary.combo), pb ? String(pb.combo) : null],
 		]
 		const statEls: Phaser.GameObjects.GameObject[] = []
 		stats.forEach(([label, value, best], i) => {
@@ -144,15 +145,17 @@ export class GameOverModal extends Phaser.GameObjects.Container {
 					})
 					.setOrigin(0.5),
 			)
-			statEls.push(
-				scene.add
-					.text(colX[i], gridY + 24, `best ${best}`, {
-						fontFamily: 'Retro Font',
-						fontSize: '13px',
-						color: '#00e676',
-					})
-					.setOrigin(0.5),
-			)
+			if (best !== null) {
+				statEls.push(
+					scene.add
+						.text(colX[i], gridY + 24, `best ${best}`, {
+							fontFamily: 'Retro Font',
+							fontSize: '13px',
+							color: '#00e676',
+						})
+						.setOrigin(0.5),
+				)
+			}
 		})
 
 		// Run summary line.
@@ -171,7 +174,7 @@ export class GameOverModal extends Phaser.GameObjects.Container {
 
 		// A PB earned this run is worth calling out explicitly.
 		const improvements: string[] = []
-		if (summary.score >= summary.personalBests.score && summary.score > 0) {
+		if (pb && summary.score >= pb.score && summary.score > 0) {
 			improvements.push('score')
 		}
 		const pbLine = improvements.length
@@ -216,7 +219,7 @@ export class GameOverModal extends Phaser.GameObjects.Container {
 		}
 
 		const retryBtn = button(
-			'[ RETRY ]  ⏎',
+			summary.retryLabel ?? '[ RETRY ]  ⏎',
 			cy + panelH / 2 - 78,
 			0x00e676,
 			this.onRetry,

@@ -52,6 +52,8 @@ export default class Play extends Phaser.Scene {
 	private state!: RunState
 	private bank!: WordBank
 	private engine!: TypingEngine
+	/** Wrong keys on the current word, never refunded by Backspace. */
+	private wordMistakes = 0
 	private juice!: Juice
 	private particles!: Particles
 	private hud!: Hud
@@ -282,6 +284,9 @@ export default class Play extends Phaser.Scene {
 	private dealWord(first = false): void {
 		const word = this.bank.pick(this.state.wordsCompleted)
 		this.engine = new TypingEngine(word)
+		// The engine refunds a mistake once it is backspaced out, so a word fixed
+		// after a typo would still count as flawless. This counter never refunds.
+		this.wordMistakes = 0
 		this.display.setWord(word)
 		this.display.render(this.engine)
 
@@ -415,6 +420,7 @@ export default class Play extends Phaser.Scene {
 	}
 
 	private onWrongKey(): void {
+		this.wordMistakes++
 		this.spikeUntil = this.time.now + TUNING.mistakeSpikeMs
 		this.juice.shake(0.6, 190)
 		this.juice.flash(0xff0000, 90)
@@ -435,7 +441,7 @@ export default class Play extends Phaser.Scene {
 
 		const result = this.state.completeWord(
 			word.length,
-			this.engine.getMistakes(),
+			this.wordMistakes,
 			nearMiss,
 			bankedShove,
 		)

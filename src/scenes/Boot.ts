@@ -91,6 +91,13 @@ export default class Boot extends Phaser.Scene {
 			frameHeight: 180,
 		})
 
+		// Used by the horde's shield monster.
+		this.load.spritesheet(
+			'monster_Skeleton_shield',
+			'assets/monsters/Skeleton/Shield.png',
+			{ frameWidth: 150, frameHeight: 150 },
+		)
+
 		for (const type of ['Skeleton', 'Flying eye', 'Mushroom', 'Goblin']) {
 			const dir = `assets/monsters/${type}`
 			this.load.spritesheet(`monster_${type}_run`, `${dir}/Run.png`, {

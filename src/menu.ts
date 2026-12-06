@@ -171,9 +171,15 @@ export function initMenu(): void {
 	})
 
 	// --- flow --------------------------------------------------------------
-	el('start-game-btn')?.addEventListener('click', () =>
-		showModal(difficultyModal),
-	)
+	// Which mode the difficulty picker will launch.
+	let pendingMode: 'classic' | 'horde' | 'bot' = 'classic'
+	const pick = (mode: typeof pendingMode) => () => {
+		pendingMode = mode
+		showModal(difficultyModal)
+	}
+	el('start-game-btn')?.addEventListener('click', pick('classic'))
+	el('horde-btn')?.addEventListener('click', pick('horde'))
+	el('bot-btn')?.addEventListener('click', pick('bot'))
 
 	document.querySelectorAll<HTMLElement>('.difficulty-btn').forEach((btn) => {
 		btn.addEventListener('click', () => {
@@ -181,7 +187,9 @@ export function initMenu(): void {
 				(btn.dataset.difficulty as DifficultyId) ?? 'medium'
 			closeAllModals()
 			window.dispatchEvent(
-				new CustomEvent('startGame', { detail: { difficulty } }),
+				new CustomEvent('startGame', {
+					detail: { difficulty, mode: pendingMode },
+				}),
 			)
 		})
 	})

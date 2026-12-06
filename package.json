@@ -9,13 +9,16 @@
 		"preview": "vite preview",
 		"test": "vitest run",
 		"test:watch": "vitest",
-		"typecheck": "tsc --noEmit",
+		"typecheck": "tsc --noEmit && tsc --noEmit -p worker",
 		"lint": "eslint . --ext .js,.jsx,.ts,.tsx",
 		"format": "prettier --write .",
 		"verify": "npm run typecheck && npm run lint && npm run test && npm run build",
-		"prepare": "husky"
+		"prepare": "husky",
+		"dev:server": "wrangler dev --port 8787",
+		"deploy": "npm run build && wrangler deploy"
 	},
 	"devDependencies": {
+		"@cloudflare/workers-types": "^5.20261202.1",
 		"eslint": "^9.27.0",
 		"globals": "^16.1.0",
 		"husky": "^9.1.7",
@@ -24,7 +27,8 @@
 		"typescript": "~5.8.3",
 		"typescript-eslint": "^8.32.1",
 		"vite": "^6.3.5",
-		"vitest": "^5.0.2"
+		"vitest": "^5.0.2",
+		"wrangler": "^4.171.0"
 	},
 	"dependencies": {
 		"phaser": "^3.88.2"

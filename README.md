@@ -190,3 +190,53 @@ requires an impossible typing speed.
 ## Licence
 
 MIT — see [LICENSE](./LICENSE). Original art and audio inherit the same licence.
+
+## Horde and Sabotage (versus)
+
+The game now has a second engine: several monsters on four lanes, typed in any
+order. Typing a first letter locks the closest monster starting with it;
+Backspace to the first letter releases the lock.
+
+| Menu entry      | What it is                                                  |
+| --------------- | ----------------------------------------------------------- |
+| Horde (solo)    | The horde with no opponent                                  |
+| Practice vs Bot | Sabotage against a bot, no server needed                    |
+| Play a Friend   | Sabotage against a friend: make a room, share the link/code |
+
+**Sabotage rules.** Both players get the same wave from a shared seed. A
+flawless 4+ letter word sends a swarm monster; every 5th flawless word in a row
+also sends a shield monster; an 8+ letter word sends a scrambled word. Sends
+first cancel anything queued against you, otherwise they land after 3 seconds.
+Lose all lives and you lose.
+
+```
+src/systems/versus/   arena.ts (rules), spawner.ts (seeded wave), sendRules.ts
+src/systems/horde/    EnemyView, HordeHud, Fx  (rendering only)
+src/scenes/Horde.ts   input + presentation; all rules live in Arena
+src/net/              protocol, roomLogic (pure), link (MatchLink), botLink,
+                      roomClient (WebSocket + reconnect)
+src/lobby.ts          the friend lobby screen and /?room=CODE deep links
+worker/               Cloudflare Worker + Room Durable Object (a relay)
+```
+
+`Arena` and `roomLogic` are Phaser-free and Workers-free, so the rules and the
+lobby lifecycle are unit tested in plain Node. The server runs no game loop: each
+client simulates its own board from the shared seed and the server relays sends.
+
+### Running the room server
+
+```bash
+npm run dev:server   # wrangler on :8787
+npm run dev          # Vite proxies /api (incl. WebSockets) to it
+npm run deploy       # build + wrangler deploy (Workers + static assets)
+```
+
+**Playing a friend.** One player picks _Play a Friend_ and _Create a room_, then
+sends the invite link (`/?room=KRAKEN-7QX2`) or the code. Both press ready; the
+host picks difficulty and may turn on _handicap_ (each player's own assist
+setting applies; otherwise assist is off so both boards are identical) and
+starts. A dropped connection reconnects automatically and keeps its seat for 10
+seconds mid-match; a refreshed tab cannot resume a board, so it forfeits.
+
+Hosting is Cloudflare's free tier: static assets are free and unlimited, and the
+Durable Object is SQLite-backed, the only kind the free plan allows.

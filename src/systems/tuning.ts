@@ -177,6 +177,44 @@ export const TUNING = {
 	dangerThreshold: 230,
 } as const
 
+/**
+ * Horde / versus constants.
+ *
+ * The single-monster model coupled speed to one word's budget. With several
+ * monsters on screen the player can only type one at a time, so each monster
+ * gets a longer *crossing* time (`queueSlack` x budget) and the spawner paces
+ * arrivals to the typing time of the words themselves. A typist holding the
+ * difficulty's pace therefore keeps the queue near one word deep, and a slower
+ * one builds a backlog of up to ~`queueSlack` words before anything lands.
+ */
+export const VERSUS = {
+	lanes: 4,
+	firstSpawnMs: 1500,
+	/** Crossing time is the word's fair budget times this. */
+	queueSlack: 3,
+	/** Per-word allowance for finding and locking the next target. */
+	lockOverheadMs: 400,
+	/** Spawn gap = typing time x this. Above 1 is easier than the pace. */
+	pressure: 1,
+	/** How long a sent monster is visible in the INBOUND queue before it lands. */
+	inboundDelayMs: 3000,
+	/** Hard cap on queued inbound monsters, so a long run can't bury a player. */
+	maxInbound: 12,
+
+	/** Flawless words at least this long send a swarm monster. */
+	swarmMinLen: 4,
+	/** Swarm monsters are always short words. */
+	swarmTier: 0,
+	/** Every Nth flawless word in a row also sends a shield monster. */
+	chainForShield: 5,
+	/** Extra words a shield monster needs after the first. */
+	shieldExtraWords: 1,
+	/** Words at least this long also send a scrambled-word monster. */
+	scrambleMinLen: 8,
+	/** Tier index scrambled words are drawn from (6-8 / 9-11 letters). */
+	scrambleTier: 2,
+} as const
+
 /** Word length tiers, ordered easiest first. */
 export interface WordTier {
 	name: string
@@ -227,12 +265,29 @@ export function budgetMsFor(
 	level: number,
 	difficulty: DifficultyProfile,
 ): number {
-	const decay = Math.max(
+	const budget =
+		TUNING.reactionMs + typingMsFor(wordLength, level, difficulty)
+	return Math.max(TUNING.minBudgetMs, budget)
+}
+
+/** The level-scaled per-character allowance multiplier, floored at 50%. */
+export function levelDecayFactor(level: number): number {
+	return Math.max(
 		TUNING.minDecayFactor,
 		Math.pow(TUNING.levelDecay, Math.max(0, level - 1)),
 	)
-	const budget = TUNING.reactionMs + wordLength * difficulty.msPerChar * decay
-	return Math.max(TUNING.minBudgetMs, budget)
+}
+
+/**
+ * Pure typing time for a word at the difficulty's pace, with no reaction
+ * allowance. The horde spawner paces arrivals to this.
+ */
+export function typingMsFor(
+	wordLength: number,
+	level: number,
+	difficulty: DifficultyProfile,
+): number {
+	return wordLength * difficulty.msPerChar * levelDecayFactor(level)
 }
 
 /**

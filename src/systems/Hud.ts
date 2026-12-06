@@ -8,6 +8,9 @@ import { TUNING, type DifficultyProfile } from './tuning'
 export class Particles {
 	private static key = '__spark'
 	private emitter?: Phaser.GameObjects.Particles.ParticleEmitter
+	private color = 0xffffff
+	private lo = 80
+	private hi = 220
 
 	constructor(private readonly scene: Phaser.Scene) {
 		if (!scene.textures.exists(Particles.key)) {
@@ -30,6 +33,11 @@ export class Particles {
 			this.emitter = this.scene.add
 				.particles(0, 0, Particles.key, {
 					lifespan: { min: 260, max: 620 },
+					speed: {
+						onEmit: () =>
+							Phaser.Math.FloatBetween(this.lo, this.hi),
+					},
+					tint: { onEmit: () => this.color },
 					scale: { start: 1.6, end: 0 },
 					rotate: { min: 0, max: 360 },
 					alpha: { start: 1, end: 0 },
@@ -39,12 +47,11 @@ export class Particles {
 				.setDepth(30)
 		}
 
-		// setConfig re-applies the EmitterOps, so one emitter serves every
-		// burst without allocating a new GPU buffer per hit.
-		this.emitter.setConfig({
-			speed: { min: speed * 0.35, max: speed },
-		})
-		this.emitter.setParticleTint(color)
+		// `setConfig` would reset the whole emitter (tint, scale, lifespan), so
+		// the per-burst speed and colour are read through onEmit instead.
+		this.color = color
+		this.lo = speed * 0.35
+		this.hi = speed
 		this.emitter.emitParticleAt(x, y, count)
 	}
 }

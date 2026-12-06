@@ -47,6 +47,15 @@
 					<button class="menu-button" id="start-game-btn">
 						▶ Start Game
 					</button>
+					<button class="menu-button tertiary" id="horde-btn">
+						⚔ Horde (solo)
+					</button>
+					<button class="menu-button" id="friend-btn">
+						⚔ Play a Friend
+					</button>
+					<button class="menu-button tertiary" id="bot-btn">
+						⚔ Practice vs Bot
+					</button>
 					<button class="menu-button tertiary" id="how-to-play-btn">
 						📖 How to Play
 					</button>
@@ -72,6 +81,94 @@
 					<p class="totals" id="totals-line"></p>
 				</div>
 			</div>
+		</div>
+
+		<!-- Friend lobby -->
+		<div class="lobby-screen hidden" id="lobby-screen">
+			<h1 class="game-title lobby-title">Yakitsku</h1>
+
+			<div class="lobby-card" id="lobby-entry">
+				<h2 class="section-title">Play a Friend</h2>
+				<label class="lobby-label" for="lobby-name">Your name</label>
+				<input
+					class="lobby-input"
+					id="lobby-name"
+					maxlength="16"
+					autocomplete="off"
+					placeholder="Player" />
+				<button class="menu-button" id="lobby-create">
+					Create a room
+				</button>
+				<div class="lobby-or">or join one</div>
+				<div class="lobby-join-row">
+					<input
+						class="lobby-input"
+						id="lobby-code-input"
+						maxlength="13"
+						autocomplete="off"
+						spellcheck="false"
+						placeholder="KRAKEN-7QX2" />
+					<button class="menu-button tertiary" id="lobby-join">
+						Join
+					</button>
+				</div>
+				<button class="menu-button secondary" id="lobby-entry-back">
+					← Back
+				</button>
+			</div>
+
+			<div class="lobby-card hidden" id="lobby-room">
+				<div class="lobby-banner hidden" id="lobby-banner"></div>
+				<div class="lobby-code-row">
+					<span class="lobby-label">Room</span>
+					<span class="lobby-code" id="lobby-code"></span>
+				</div>
+				<button class="menu-button secondary" id="lobby-copy">
+					Copy invite link
+				</button>
+
+				<div class="lobby-players">
+					<div class="lobby-player empty" id="lobby-p0"></div>
+					<div class="lobby-vs">VS</div>
+					<div class="lobby-player empty" id="lobby-p1"></div>
+				</div>
+
+				<span class="lobby-label">Difficulty (host)</span>
+				<div class="lobby-diffs">
+					<button class="lobby-diff" data-difficulty="easy">
+						Easy
+					</button>
+					<button class="lobby-diff" data-difficulty="medium">
+						Medium
+					</button>
+					<button class="lobby-diff" data-difficulty="hard">
+						Hard
+					</button>
+					<button class="lobby-diff" data-difficulty="i-am-god">
+						God
+					</button>
+				</div>
+
+				<div class="settings-item">
+					<span>Handicap (use each player's assist setting)</span>
+					<button
+						class="toggle-switch"
+						id="lobby-handicap"
+						role="switch"
+						aria-checked="false"
+						aria-label="Handicap"></button>
+				</div>
+
+				<p class="lobby-hint" id="lobby-hint"></p>
+				<button class="menu-button" id="lobby-ready">I'm ready</button>
+				<button class="menu-button tertiary hidden" id="lobby-start">
+					▶ Start match
+				</button>
+				<button class="menu-button secondary" id="lobby-leave">
+					Leave room
+				</button>
+			</div>
+			<p class="lobby-error hidden" id="lobby-error" role="alert"></p>
 		</div>
 
 		<!-- Game Screen -->

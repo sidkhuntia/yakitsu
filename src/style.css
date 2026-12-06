@@ -57,6 +57,7 @@ kbd {
    under the game — pushing the canvas below the fold. */
 
 .landing-screen.hidden,
+.lobby-screen.hidden,
 .game-screen.hidden {
 	display: none !important;
 }
@@ -593,4 +594,189 @@ canvas {
 		animation-iteration-count: 1 !important;
 		transition-duration: 0.01ms !important;
 	}
+}
+
+/* --- friend lobby ------------------------------------------------------- */
+
+.lobby-screen {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	min-height: 100dvh;
+	padding: 32px 16px;
+}
+
+.lobby-title {
+	font-size: clamp(2rem, 6vw, 3.2rem);
+}
+
+.lobby-card {
+	width: min(100%, 480px);
+	background: rgba(26, 35, 50, 0.92);
+	border: 3px solid #1e3a8a;
+	border-radius: 8px;
+	padding: 24px;
+	text-align: left;
+}
+.lobby-card.hidden,
+.lobby-banner.hidden,
+.lobby-error.hidden,
+.lobby-card .hidden {
+	display: none;
+}
+
+.lobby-label {
+	display: block;
+	color: var(--muted);
+	text-transform: uppercase;
+	letter-spacing: 1px;
+	font-size: 0.8rem;
+	margin: 4px 0 6px;
+}
+
+.lobby-input {
+	width: 100%;
+	padding: 12px 14px;
+	margin-bottom: 14px;
+	background: #0b1018;
+	color: var(--ink);
+	border: 2px solid #2c3e50;
+	border-radius: 5px;
+	font-family: inherit;
+	font-size: 1.2rem;
+	letter-spacing: 1px;
+}
+.lobby-input:focus {
+	outline: none;
+	border-color: var(--accent-2);
+}
+
+.lobby-or {
+	text-align: center;
+	color: var(--muted);
+	margin: 4px 0 10px;
+}
+
+.lobby-join-row {
+	display: flex;
+	gap: 10px;
+	align-items: flex-start;
+}
+.lobby-join-row .menu-button {
+	width: auto;
+	flex: none;
+	margin-bottom: 0;
+}
+
+.lobby-banner {
+	background: #7a4a06;
+	color: #ffd180;
+	padding: 6px 10px;
+	border-radius: 4px;
+	margin-bottom: 12px;
+	text-align: center;
+}
+
+.lobby-code-row {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	margin-bottom: 12px;
+}
+.lobby-code {
+	font-family: var(--pixel);
+	font-size: 2rem;
+	letter-spacing: 3px;
+	color: var(--accent-2);
+	user-select: all;
+}
+
+.lobby-players {
+	display: grid;
+	grid-template-columns: 1fr auto 1fr;
+	gap: 10px;
+	align-items: stretch;
+	margin: 6px 0 16px;
+}
+.lobby-vs {
+	align-self: center;
+	font-family: var(--pixel);
+	color: #ffb347;
+	font-size: 1.3rem;
+}
+.lobby-player {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	padding: 12px;
+	background: #0b1018;
+	border: 2px solid #2c3e50;
+	border-radius: 6px;
+	min-height: 70px;
+	overflow-wrap: anywhere;
+}
+.lobby-player .lp-state {
+	font-size: 0.8rem;
+	letter-spacing: 1px;
+	color: var(--muted);
+}
+.lobby-player.ready {
+	border-color: var(--accent);
+}
+.lobby-player.ready .lp-state {
+	color: var(--accent);
+}
+.lobby-player.away {
+	border-color: #ffb347;
+}
+.lobby-player.away .lp-state {
+	color: #ffb347;
+}
+.lobby-player.empty {
+	border-style: dashed;
+	color: var(--muted);
+}
+
+.lobby-diffs {
+	display: grid;
+	grid-template-columns: repeat(4, 1fr);
+	gap: 8px;
+	margin-bottom: 14px;
+}
+.lobby-diff {
+	padding: 10px 4px;
+	background: #0b1018;
+	color: var(--ink);
+	border: 2px solid #2c3e50;
+	border-radius: 5px;
+	font-family: inherit;
+	font-size: 1rem;
+	cursor: pointer;
+}
+.lobby-diff.active {
+	border-color: var(--accent);
+	color: var(--accent);
+}
+.lobby-diff:disabled {
+	cursor: default;
+	opacity: 0.7;
+}
+
+.lobby-hint {
+	text-align: center;
+	color: var(--accent-2);
+	margin: 8px 0 14px;
+}
+
+.lobby-error {
+	margin-top: 14px;
+	color: #ff8a80;
+	text-align: center;
+	max-width: 480px;
+}
+
+.menu-button:disabled {
+	opacity: 0.45;
+	cursor: not-allowed;
+	transform: none;
 }

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import wordsSource from '../../../../public/data/words/words.js?raw'
 import { Arena } from '../arena'
 import { mulberry32 } from '../../rng'
-import { ENDLESS, VERSUS, endlessMsPerChar } from '../../tuning'
+import { ENDLESS, VERSUS, endlessPace } from '../../tuning'
 
 const THESAURUS = new Function(`${wordsSource}; return THESAURUS`)() as Record<
 	string,
@@ -18,7 +18,7 @@ interface Run {
 
 /**
  * A simulated typist: steady speed, a lock-on pause per word, and a small
- * error rate that costs a backspace and a retype.
+ * error rate that costs a wasted keystroke and a surge.
  */
 function survive(
 	wpm: number,
@@ -31,7 +31,7 @@ function survive(
 		playerIndex: 0,
 		difficulty: ENDLESS,
 		thesaurus: THESAURUS,
-		pace: endlessMsPerChar,
+		pace: endlessPace,
 	})
 	const rng = mulberry32(seed ^ 0x9e3779b9)
 	const cps = (wpm * 5) / 60
@@ -62,10 +62,6 @@ function survive(
 					break
 				}
 				a.type(next.word[0])
-				continue
-			}
-			if (a.charStates.includes('wrong')) {
-				a.backspace()
 				continue
 			}
 			const w = a.locked.word

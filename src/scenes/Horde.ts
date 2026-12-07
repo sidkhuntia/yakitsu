@@ -22,7 +22,8 @@ import {
 	DIFFICULTIES,
 	ENDLESS,
 	TUNING,
-	endlessMsPerChar,
+	endlessLevel,
+	endlessPace,
 	endlessWpm,
 	type DifficultyProfile,
 } from '../systems/tuning'
@@ -91,6 +92,8 @@ export default class Horde extends Phaser.Scene {
 	private lastTypingAt = 0
 	private hudTick = 0
 	private level = 1
+	/** Scenery scroll, px/s: the run's speed made visible, like the dino's ground. */
+	private scroll = 75
 	private firstKill = false
 	private milestone = 0
 	private fever = false
@@ -150,7 +153,7 @@ export default class Horde extends Phaser.Scene {
 					? 1
 					: this.settings.assistLevel,
 			thesaurus: window.THESAURUS,
-			pace: this.versus ? undefined : endlessMsPerChar,
+			pace: this.versus ? undefined : endlessPace,
 		})
 		this.views.clear()
 		this.rival = {
@@ -163,6 +166,7 @@ export default class Horde extends Phaser.Scene {
 		this.sentCount = 0
 		this.blockedCount = 0
 		this.level = 1
+		this.scroll = 75
 		this.firstKill = false
 		this.milestone = 0
 		this.fever = false
@@ -187,7 +191,7 @@ export default class Horde extends Phaser.Scene {
 		this.hud.hint(
 			this.versus
 				? 'Flawless words attack your rival  ·  8+ letters send a SCRAMBLE  ·  5 flawless in a row send a SHIELD'
-				: 'Type the word above a monster to strike it  ·  Backspace fixes a typo  ·  Esc pauses',
+				: 'Type the word above a monster to strike it  ·  Backspace drops your target  ·  Esc pauses',
 		)
 
 		this.game.events.on('yk-autopause', this.onAutoPause, this)
@@ -381,7 +385,7 @@ export default class Horde extends Phaser.Scene {
 		const moving = this.phase === 'running' && !this.paused
 		this.scenery.update(
 			delta,
-			this.phase === 'over' ? 0 : moving ? 70 + this.level * 5 : 30,
+			this.phase === 'over' ? 0 : moving ? this.scroll : 30,
 		)
 
 		if (!moving) return
@@ -420,14 +424,15 @@ export default class Horde extends Phaser.Scene {
 			})),
 		)
 		if (!this.versus) {
-			// Endless speeds up with the clock: announce each 30-second step.
+			// Endless speeds up every frame; each level is a small fanfare.
 			const wpm = endlessWpm(this.arena.clockMs)
-			this.hud.setPace(Math.round(wpm))
-			this.music?.setTempo(MUSIC_BPM + (wpm - 22) * 0.7)
-			const stage = 1 + Math.floor(this.arena.clockMs / 30_000)
-			if (stage !== this.level) {
-				this.level = stage
-				this.hud.toast('SPEED UP', COLORS.wave)
+			const level = endlessLevel(this.arena.clockMs)
+			this.hud.setPace(level, Math.round(wpm))
+			this.scroll = 40 + wpm * 1.4
+			this.music?.setTempo(MUSIC_BPM + (wpm - 25) * 0.7)
+			if (level !== this.level) {
+				this.level = level
+				this.hud.toast(`LEVEL ${level}`, COLORS.wave)
 				this.cue('speedup')
 			}
 		}

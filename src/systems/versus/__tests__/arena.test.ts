@@ -211,11 +211,12 @@ describe('Arena', () => {
 		expect(e.spikeUntilMs).toBeGreaterThan(a.clockMs)
 	})
 
-	it('backspacing to the first letter releases the lock', () => {
+	it('backspace drops the locked monster', () => {
 		const a = arena(3)
 		run(a, 5000)
 		const e = a.enemies[0]
 		a.type(e.word[0])
+		a.type(e.word[1])
 		expect(a.locked).toBe(e)
 		expect(a.backspace()).toEqual([{ type: 'unlock' }])
 		expect(a.locked).toBeNull()
@@ -239,7 +240,6 @@ describe('Arena', () => {
 		const e = a.enemies[0]
 		a.type(e.word[0])
 		a.type(e.word[1] === 'Q' ? 'Z' : 'Q')
-		a.backspace()
 		const events = typeWord(a, e.word.slice(1))
 		expect(events.find((x) => x.type === 'word')).toMatchObject({
 			flawless: false,

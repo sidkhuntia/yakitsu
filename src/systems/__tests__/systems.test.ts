@@ -33,32 +33,29 @@ describe('TypingEngine', () => {
 		expect(e.isComplete()).toBe(true)
 	})
 
-	it('records a wrong character rather than silently dropping it', () => {
-		const e = new TypingEngine('CAT')
-		e.input('C')
-		expect(e.input('X')).toBe(false)
+	it('a wrong key marks the letter red and does not advance', () => {
+		const e = new TypingEngine('PLAY')
+		e.input('P')
+		e.input('L')
+		expect(e.input('S')).toBe(false)
 		expect(e.getCaret()).toBe(2)
-		expect(e.hasErrors()).toBe(true)
-		expect(e.getMistakes()).toBe(1)
-		// Blocked until the error is corrected.
+		expect(e.getStates()[2]).toBe('wrong')
+		// Typing ahead cannot skip the typo.
+		expect(e.input('Y')).toBe(false)
+		expect(e.getCaret()).toBe(2)
 		expect(e.isComplete()).toBe(false)
 	})
 
-	it('backspace clears a wrong character and refunds the mistake', () => {
-		const e = new TypingEngine('CAT')
-		e.input('C')
-		e.input('X')
-		e.backspace()
-		expect(e.getCaret()).toBe(1)
-		expect(e.getStates()[1]).toBe('pending')
-		expect(e.getMistakes()).toBe(0)
-		expect(e.input('A')).toBe(true)
-	})
-
-	it('backspace at position zero is a no-op', () => {
-		const e = new TypingEngine('CAT')
-		expect(e.backspace()).toBe(false)
-		expect(e.getCaret()).toBe(0)
+	it('the right key clears the typo and carries on', () => {
+		const e = new TypingEngine('PLAY')
+		for (const c of 'PLSAY') e.input(c)
+		expect(e.getStates()).toEqual([
+			'correct',
+			'correct',
+			'correct',
+			'correct',
+		])
+		expect(e.isComplete()).toBe(true)
 	})
 
 	it('ignores input past the end of the word', () => {
@@ -66,16 +63,6 @@ describe('TypingEngine', () => {
 		'CAT'.split('').forEach((c) => e.input(c))
 		expect(e.input('Z')).toBe(false)
 		expect(e.getCaret()).toBe(3)
-	})
-
-	it('reset clears word, caret and mistakes', () => {
-		const e = new TypingEngine('CAT')
-		e.input('X')
-		e.reset('DOG')
-		expect(e.getWord()).toBe('DOG')
-		expect(e.getCaret()).toBe(0)
-		expect(e.getMistakes()).toBe(0)
-		expect(e.hasErrors()).toBe(false)
 	})
 })
 

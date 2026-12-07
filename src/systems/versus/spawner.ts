@@ -23,8 +23,13 @@ export interface SpawnSpec {
 
 type Thesaurus = Record<string, string[]>
 
-/** Milliseconds per character the wave should demand at a given match time. */
-export type PaceCurve = (atMs: number) => number
+/** Endless: the match clock sets how fast words arrive and monsters walk. */
+export interface Pace {
+	/** Milliseconds per character the wave demands at a match time. */
+	msPerChar(atMs: number): number
+	/** Crossing time as a multiple of the word's fair budget. */
+	slack(atMs: number): number
+}
 
 /**
  * The shared wave: a pure function of the seed.
@@ -49,7 +54,7 @@ export class WaveSpawner {
 		thesaurus: Thesaurus | undefined,
 		private readonly difficulty: DifficultyProfile,
 		private readonly assistLevel = 1,
-		private readonly pace?: PaceCurve,
+		private readonly pace?: Pace,
 	) {
 		this.bank = new WordBank(thesaurus, mulberry32(deriveSeed(seed, 1)))
 		this.laneRng = mulberry32(deriveSeed(seed, 2))
@@ -75,12 +80,15 @@ export class WaveSpawner {
 		// With a pace curve the clock sets the speed and the level decay is off;
 		// otherwise the speed tightens with words dealt.
 		const profile = this.pace
-			? { ...this.difficulty, msPerChar: this.pace(this.nextAtMs) }
+			? {
+					...this.difficulty,
+					msPerChar: this.pace.msPerChar(this.nextAtMs),
+				}
 			: this.difficulty
 		const level = this.pace ? 1 : this.level
 		const budget = budgetMsFor(word.length, level, profile)
-		const speed =
-			speedForBudget(budget * VERSUS.queueSlack) * this.assistLevel
+		const slack = this.pace?.slack(this.nextAtMs) ?? VERSUS.queueSlack
+		const speed = speedForBudget(budget * slack) * this.assistLevel
 
 		const spec: SpawnSpec = {
 			word,

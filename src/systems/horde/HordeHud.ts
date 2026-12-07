@@ -220,8 +220,8 @@ export class HordeHud {
 	}
 
 	/** Endless: the speed the wave currently demands. */
-	setPace(wpm: number): void {
-		this.levelT?.setText(`PACE ${wpm} WPM`)
+	setPace(level: number, wpm: number): void {
+		this.levelT?.setText(`LV ${level}  ·  PACE ${wpm} WPM`)
 	}
 
 	setStats(combo: number, wpm: number, acc: number): void {

@@ -10,7 +10,7 @@ import {
 	tierForWordsCompleted,
 	type DifficultyProfile,
 } from '../tuning'
-import { WaveSpawner, type PaceCurve } from './spawner'
+import { WaveSpawner, type Pace } from './spawner'
 import { sendsForWord, type SendKind } from './sendRules'
 
 export type EnemyKind = 'normal' | SendKind
@@ -69,7 +69,7 @@ export interface ArenaOptions {
 	assistLevel?: number
 	thesaurus: Record<string, string[]> | undefined
 	/** Endless: speed set by the clock instead of by words dealt. */
-	pace?: PaceCurve
+	pace?: Pace
 }
 
 /** The sent-monster id space, so it can never collide with a wave id. */
@@ -208,9 +208,6 @@ export class Arena {
 
 		const e = this.target
 		const engine = this.engine as TypingEngine
-		// Every character is typed; only backspace clears errors.
-		if (engine.isExhausted()) return events
-
 		const correct = engine.input(ch)
 		this.state.recordKeystroke(correct, this.now)
 		events.push({
@@ -235,16 +232,11 @@ export class Arena {
 		return events
 	}
 
+	/** Drop the locked monster, so the next key can pick another. */
 	backspace(): ArenaEvent[] {
-		if (this.over || !this.engine || !this.target) return []
-		this.engine.backspace()
-		// Backing out to the first letter releases the lock so the player can
-		// pick a different monster.
-		if (this.engine.getCaret() === 0) {
-			this.releaseTarget()
-			return [{ type: 'unlock' }]
-		}
-		return []
+		if (this.over || !this.target) return []
+		this.releaseTarget()
+		return [{ type: 'unlock' }]
 	}
 
 	// --------------------------------------------------------------- sabotage

@@ -21,7 +21,9 @@ On the menu, press <kbd>1</kbd>, <kbd>2</kbd> or <kbd>3</kbd>.
 
 - Type the first letter of a word to lock onto that monster, then finish the
   word to strike it. Any monster, any order.
-- A wrong letter turns red and the monster lunges. <kbd>Backspace</kbd> fixes it.
+- A wrong letter flashes red and the monster lunges. The caret waits for the
+  right letter, so there is nothing to delete. <kbd>Backspace</kbd> drops your
+  target so you can switch to another monster.
 - A monster that reaches a lantern costs a heart.
 - A 20-word combo starts **Spirit Fever**: the ward burns gold.
 - <kbd>Esc</kbd> pauses Endless. <kbd>Space</kbd> on the results card runs again.
@@ -138,25 +140,31 @@ rises with the pace.
 
 ### Endless pacing
 
-Endless sets the wave's speed from the clock, not from words dealt:
+Endless takes its shape from the Chrome dino run. The wave's speed comes from
+the clock, not from words dealt:
 
 ```
-wpm(t) = 22 + 26 × (1 − e^(−t / 80 s)) + 7 × minutes
+wpm(t) = 25 + 16 × minutes        for the first 2.5 minutes
+       = 65 + 6 × minutes past it  after that, with no ceiling
 ```
 
-A quick early climb keeps a good typist busy within a minute; the linear term
-has no ceiling, so everyone falls eventually. Monsters arrive in clusters of one
-to three with a breather after, at the same throughput.
+The climb is linear, so you feel the run speed up from the first seconds. At the
+knee it eases into a slow creep, so everyone falls eventually. Monsters also walk
+faster: their crossing time drops from 3 to 2.2 word budgets by the knee. The
+scenery scroll and the music tempo follow the pace, so the speed-up shows and
+sounds. A new level arrives every 20 seconds with a chime. Monsters arrive in
+clusters of one to three, with a breather after, at the same throughput.
 
 `src/systems/versus/__tests__/endless.test.ts` pins this with simulated typists
 (steady speed, a lock-on pause per word, a 3% error rate, median of five seeds):
 
 | Typist  | Survives (median) |
 | ------- | ----------------- |
-| 25 WPM  | about 1 minute    |
+| 25 WPM  | about 50 seconds  |
 | 40 WPM  | about 2 minutes   |
-| 60 WPM  | about 4 minutes   |
-| 100 WPM | about 9 minutes   |
+| 60 WPM  | about 3.5 minutes |
+| 80 WPM  | about 7 minutes   |
+| 100 WPM | about 10 minutes  |
 
 A balance change that breaks the curve fails the test.
 

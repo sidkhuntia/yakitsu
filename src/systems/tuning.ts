@@ -63,28 +63,51 @@ export const DIFFICULTIES: Record<DifficultyId, DifficultyProfile> = {
 /** Endless starts gentle and never stops getting faster. */
 export const ENDLESS: DifficultyProfile = { ...DIFFICULTIES.easy, lives: 3 }
 
+/**
+ * Endless pacing, shaped like the Chrome dino run: a steady climb you can feel
+ * from the first seconds, a knee where it eases into a slow creep, and no
+ * ceiling. Monsters also walk faster as the run goes on, so the speed-up shows
+ * on screen and not only in how many words arrive.
+ */
 export const ENDLESS_PACE = {
-	startWpm: 22,
-	/** A quick early climb, so a good typist is busy within a minute. */
-	surgeWpm: 26,
-	surgeMs: 80_000,
-	/** Then a steady climb with no ceiling: everyone falls eventually. */
-	perMinuteWpm: 7,
+	startWpm: 25,
+	/** The climb, in WPM per minute, until the knee. */
+	climbWpmPerMin: 16,
+	kneeMs: 150_000,
+	/** After the knee: a slow creep, so everyone falls eventually. */
+	creepWpmPerMin: 6,
+	/** Crossing time in budgets: unhurried at the start, brisk by the knee. */
+	startSlack: 3,
+	endSlack: 2.2,
+	/** A new level every this many ms: a frequent, small reward. */
+	levelMs: 20_000,
 }
 
 /** The WPM the endless wave demands at a match time. */
 export function endlessWpm(atMs: number): number {
 	const p = ENDLESS_PACE
+	const climb = Math.min(atMs, p.kneeMs)
+	const creep = Math.max(0, atMs - p.kneeMs)
 	return (
 		p.startWpm +
-		p.surgeWpm * (1 - Math.exp(-atMs / p.surgeMs)) +
-		(p.perMinuteWpm * atMs) / 60_000
+		(p.climbWpmPerMin * climb) / 60_000 +
+		(p.creepWpmPerMin * creep) / 60_000
 	)
 }
 
-/** Endless pace curve, in ms per character (5 characters to a word). */
-export function endlessMsPerChar(atMs: number): number {
-	return 60_000 / (endlessWpm(atMs) * 5)
+/** The endless level at a match time, from 1. */
+export function endlessLevel(atMs: number): number {
+	return 1 + Math.floor(atMs / ENDLESS_PACE.levelMs)
+}
+
+export const endlessPace = {
+	/** 5 characters to a word. */
+	msPerChar: (atMs: number): number => 60_000 / (endlessWpm(atMs) * 5),
+	slack: (atMs: number): number => {
+		const p = ENDLESS_PACE
+		const f = Math.min(1, atMs / p.kneeMs)
+		return p.startSlack + (p.endSlack - p.startSlack) * f
+	},
 }
 
 export const TUNING = {

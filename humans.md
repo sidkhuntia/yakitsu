@@ -15,8 +15,8 @@ reverse. Preview: https://yakitsu-preview.siddhartha-khuntia.workers.dev
 3. **Duel a friend on two machines over the internet.** I tested duels in two
    browser windows, locally and on the preview. Real cross-network latency
    has not had a human on it.
-4. **Approve a production deploy.** `npm run deploy` overwrites the live
-   `yakitsu` Worker. I only deploy to `yakitsu-preview`.
+4. ~~**Approve a production deploy.**~~ Done on 2026-12-08: version
+   `8b071088`. Roll back with `npx wrangler rollback 830c49bd-26fc-4443-aaf9-fc0a20ab6224`.
 5. **Say whether to push the branch or open a PR.** `feat/versus-sabotage` is
    local only.
 

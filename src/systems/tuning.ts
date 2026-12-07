@@ -289,12 +289,12 @@ export const WORD_TIERS: WordTier[] = [
 /**
  * Pick a word tier for a given run position.
  *
- * Ramping by *completed words* (not by adding a difficulty offset) means a run
- * always eases the player in from 3-letter words regardless of difficulty —
- * the difficulty setting changes pace, not whether the game is playable.
+ * Ramping by *completed words* (not by adding a difficulty offset) means every
+ * run opens on the same 4-5 letter words regardless of difficulty; the
+ * difficulty setting changes pace, not whether the game is playable. 3-letter
+ * words were too slight to open on, so only swarm sends use them.
  */
 export function tierForWordsCompleted(completed: number): number {
-	if (completed < 6) return 0
 	if (completed < 16) return 1
 	if (completed < 32) return 2
 	if (completed < 52) return 3

@@ -64,11 +64,9 @@ export class WordBank {
 		if (!pool || pool.length === 0) return null
 
 		const seen = this.recent[tierIndex]
-		// If the pool is small, don't exclude everything.
-		const candidates =
-			seen.length > 0 && seen.length < pool.length
-				? pool.filter((w) => !seen.includes(w))
-				: pool
+		// Skip the last few words, but always leave at least one candidate.
+		const avoid = seen.slice(0, pool.length - 1)
+		const candidates = pool.filter((w) => !avoid.includes(w))
 
 		const word = candidates[Math.floor(this.rng() * candidates.length)]
 

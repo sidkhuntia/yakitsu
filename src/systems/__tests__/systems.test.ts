@@ -187,11 +187,9 @@ describe('difficulty fairness', () => {
 })
 
 describe('progression', () => {
-	it('always starts every run on the easiest tier', () => {
-		for (const id of Object.keys(DIFFICULTIES) as DifficultyId[]) {
-			expect(tierForWordsCompleted(0)).toBe(0)
-			expect(id).toBeTruthy()
-		}
+	it('opens every run on 4-5 letter words', () => {
+		const tier = WORD_TIERS[tierForWordsCompleted(0)]
+		expect([tier.minLen, tier.maxLen]).toEqual([4, 5])
 	})
 
 	it('ramps tiers monotonically', () => {

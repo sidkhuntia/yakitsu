@@ -5,6 +5,7 @@ import { BotLink } from './net/botLink'
 import type { MatchConfig } from './net/link'
 import { DIFFICULTIES, type DifficultyId } from './systems/tuning'
 import { initMenu } from './menu'
+import { loadData } from './systems/persistence'
 import { initLobby, type StartOnlineDetail } from './lobby'
 import './style.css'
 
@@ -142,99 +143,51 @@ function startRun(difficulty: string, mode: Mode = 'endless'): void {
 	startHorde(buildMatch(difficulty, mode))
 }
 
-function getCanvas(): HTMLCanvasElement | null {
-	return document.querySelector('#app canvas')
-}
-
 function setFullscreenLabel(text: string): void {
 	const label = document.querySelector('#fullscreen-btn .fullscreen-label')
 	if (label) label.textContent = text
 }
 
-async function toggleFullscreen(): Promise<void> {
-	const canvas = getCanvas()
-	if (!canvas) return
-	try {
-		if (!document.fullscreenElement) {
-			await canvas.requestFullscreen()
-			game.scale.refresh()
-		} else {
-			await document.exitFullscreen()
-		}
-	} catch (err) {
-		console.warn('Fullscreen unavailable:', err)
-	}
+/**
+ * Fullscreen the whole page, so the HTML chrome around the canvas comes along.
+ * Browsers only allow it inside a click or keypress, which is why a match
+ * asks for it from the start handler and not once the scene is up.
+ */
+function enterFullscreen(): void {
+	if (document.fullscreenElement) return
+	document.documentElement
+		.requestFullscreen({ navigationUI: 'hide' })
+		.catch(() => {
+			// Refused (no gesture, iframe, user setting): the game still
+			// fills the window.
+		})
 }
 
-function syncFullscreenChrome(): void {
+function toggleFullscreen(): void {
+	if (document.fullscreenElement)
+		void document.exitFullscreen().catch(() => {})
+	else enterFullscreen()
+}
+
+function onFullscreenChange(): void {
 	const active = Boolean(document.fullscreenElement)
-	getCanvas()?.classList.toggle('fullscreen-canvas', active)
 	setFullscreenLabel(active ? 'Exit Fullscreen' : 'Fullscreen')
+	// Esc leaves fullscreen before the game sees the key: pause instead.
+	if (!active && game.scene.getScene('Horde')?.scene.isActive())
+		game.events.emit('yk-autopause')
 	rescale()
 }
 
-/**
- * Size the canvas to the space the page chrome leaves over, and hand that
- * number to Phaser.
- *
- * The canvas is a fixed 1280x720. Rather than letting flex decide its size
- * (which measures mid-layout and can feed the canvas its own dimensions back,
- * making it grow on every pass) the available box is computed explicitly from
- * the viewport minus the header, hint bar and container chrome. The scale is
- * clamped to 1 so the game never upscales past its native resolution, which
- * would only blur the pixel art.
- */
+/** Fit the 16:9 canvas to the whole window, letterboxed. */
 function rescale(): void {
 	const app = document.getElementById('app')
-	const container = document.querySelector<HTMLElement>('.game-container')
-	if (!app || !container) return
-
 	const screen = document.getElementById('game-screen')
-	if (screen?.classList.contains('hidden')) return
-
-	const styles = getComputedStyle(container)
-	const chromeX =
-		parseFloat(styles.borderLeftWidth) +
-		parseFloat(styles.borderRightWidth) +
-		parseFloat(styles.paddingLeft) +
-		parseFloat(styles.paddingRight)
-	const chromeY =
-		parseFloat(styles.borderTopWidth) +
-		parseFloat(styles.borderBottomWidth) +
-		parseFloat(styles.paddingTop) +
-		parseFloat(styles.paddingBottom)
-
-	// Everything in the column above the canvas: header + hint bar + gaps.
-	const siblings = Array.from(container.parentElement?.children ?? []).filter(
-		(el): el is HTMLElement =>
-			el instanceof HTMLElement && el !== container,
+	if (!app || !screen || screen.classList.contains('hidden')) return
+	const scale = Math.min(
+		window.innerWidth / GAME_WIDTH,
+		window.innerHeight / GAME_HEIGHT,
 	)
-	const aboveH = siblings.reduce((sum, el) => {
-		const r = el.getBoundingClientRect()
-		return sum + r.height
-	}, 0)
-	const marginH = siblings.reduce(
-		(sum, el) => sum + parseFloat(getComputedStyle(el).marginBottom || '0'),
-		0,
-	)
-
-	const screenStyles = screen ? getComputedStyle(screen) : null
-	const padY = screenStyles
-		? parseFloat(screenStyles.paddingTop) +
-			parseFloat(screenStyles.paddingBottom)
-		: 0
-	const padX = screenStyles
-		? parseFloat(screenStyles.paddingLeft) +
-			parseFloat(screenStyles.paddingRight)
-		: 0
-
-	const availW = window.innerWidth - padX - chromeX
-	const availH = window.innerHeight - padY - chromeY - aboveH - marginH
-	if (availW <= 0 || availH <= 0) return
-
-	const scale = Math.min(availW / GAME_WIDTH, availH / GAME_HEIGHT, 1)
-
-	// Give the canvas an explicit box, then tell Phaser that size.
+	if (scale <= 0) return
 	const w = Math.floor(GAME_WIDTH * scale)
 	const h = Math.floor(GAME_HEIGHT * scale)
 	app.style.width = `${w}px`
@@ -296,8 +249,8 @@ function wireApp(): void {
 
 	document
 		.getElementById('fullscreen-btn')
-		?.addEventListener('click', () => void toggleFullscreen())
-	document.addEventListener('fullscreenchange', syncFullscreenChrome)
+		?.addEventListener('click', toggleFullscreen)
+	document.addEventListener('fullscreenchange', onFullscreenChange)
 
 	// The inline menu script in index.html dispatches these once the player has
 	// chosen a difficulty.
@@ -307,6 +260,7 @@ function wireApp(): void {
 		const difficulty = detail?.difficulty ?? 'medium'
 		const mode: Mode = detail?.mode === 'bot' ? 'bot' : 'endless'
 
+		if (loadData().settings.fullscreen) enterFullscreen()
 		setScreen('landing-screen', false)
 		setScreen('game-screen', true)
 
@@ -324,6 +278,8 @@ function wireApp(): void {
 
 	window.addEventListener('startOnline', (e) => {
 		const d = (e as CustomEvent<StartOnlineDetail>).detail
+		// Usually still inside the click on Ready; if not, the browser refuses.
+		if (loadData().settings.fullscreen) enterFullscreen()
 		setScreen('landing-screen', false)
 		setScreen('game-screen', true)
 		if (!assetsReady) {

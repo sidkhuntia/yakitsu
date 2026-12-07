@@ -754,20 +754,18 @@ kbd {
 
 /* --- game ------------------------------------------------------------------ */
 
+/* A match takes the whole window: the canvas letterboxes on black and the
+   two links float in a corner, out of the playfield. */
 .game-screen {
-	min-height: 100vh;
+	position: fixed;
+	inset: 0;
 	display: flex;
-	flex-direction: column;
 	align-items: center;
 	justify-content: center;
-	padding: 12px;
-	gap: 8px;
-	background: var(--night-0);
+	background: #000;
 }
 
 .game-container {
-	border: 4px solid var(--edge);
-	box-shadow: 0 0 0 4px #07060f;
 	line-height: 0;
 }
 
@@ -776,20 +774,20 @@ kbd {
 }
 
 .game-bar {
+	position: fixed;
+	bottom: 6px;
+	right: 12px;
 	display: flex;
-	align-items: center;
-	justify-content: space-between;
 	gap: 18px;
-	width: min(1280px, 100%);
 	color: var(--muted);
-	font-size: 17px;
+	font-size: 15px;
+	opacity: 0.45;
+	transition: opacity 0.2s;
 }
 
-.fullscreen-canvas {
-	width: 100vw !important;
-	height: 100vh !important;
-	object-fit: contain;
-	background: #000;
+.game-bar:hover,
+.game-bar:focus-within {
+	opacity: 1;
 }
 
 /* Touch-only devices have no keyboard to type with. */

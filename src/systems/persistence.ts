@@ -26,6 +26,8 @@ export interface Settings {
 	sfxVolume: number
 	dyslexicFont: boolean
 	screenShake: boolean
+	/** Go fullscreen when a match starts. */
+	fullscreen: boolean
 	/** Caps monster speed as a fraction of the fair budget. 1 = fair, <1 = easier. */
 	assistLevel: number
 }
@@ -56,6 +58,7 @@ const DEFAULT_SETTINGS: Settings = {
 	sfxVolume: 0.8,
 	dyslexicFont: false,
 	screenShake: true,
+	fullscreen: true,
 	assistLevel: 1,
 }
 

@@ -113,15 +113,18 @@ export function initMenu(): void {
 	const soundToggle = el<HTMLElement>('sound-toggle')
 	const musicToggle = el<HTMLElement>('music-toggle')
 	const shakeToggle = el<HTMLElement>('shake-toggle')
+	const fullscreenToggle = el<HTMLElement>('fullscreen-toggle')
 
 	function paintToggles(): void {
 		const s: Settings = readSave().settings
 		soundToggle?.classList.toggle('active', !s.muted)
 		musicToggle?.classList.toggle('active', s.musicVolume > 0)
 		shakeToggle?.classList.toggle('active', s.screenShake)
+		fullscreenToggle?.classList.toggle('active', s.fullscreen)
 		soundToggle?.setAttribute('aria-pressed', String(!s.muted))
 		musicToggle?.setAttribute('aria-pressed', String(s.musicVolume > 0))
 		shakeToggle?.setAttribute('aria-pressed', String(s.screenShake))
+		fullscreenToggle?.setAttribute('aria-pressed', String(s.fullscreen))
 	}
 
 	function bindToggle(
@@ -140,6 +143,7 @@ export function initMenu(): void {
 		musicVolume: s.musicVolume > 0 ? 0 : 0.35,
 	}))
 	bindToggle(shakeToggle, (s) => ({ screenShake: !s.screenShake }))
+	bindToggle(fullscreenToggle, (s) => ({ fullscreen: !s.fullscreen }))
 
 	el('reset-data-btn')?.addEventListener('click', () => {
 		if (

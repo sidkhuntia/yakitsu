@@ -36,29 +36,3 @@ export function footOrigin(key: CastKey): [number, number] {
 	const m = CAST[key]
 	return [0.5, (m.footY + 0.5) / m.h]
 }
-
-/**
- * A strip as a PNG data URL plus its geometry, for CSS sprite animations on
- * the HTML menu.
- */
-export function stripDataUrl(
-	key: string,
-	scale: number,
-): {
-	url: string
-	frameW: number
-	frameH: number
-	frames: number
-	fps: number
-} {
-	const sheet = bakeAll().get(key)
-	if (!sheet) throw new Error(`no sprite strip ${key}`)
-	const [f0] = sheet.frames
-	return {
-		url: stripCanvas(sheet, scale).toDataURL('image/png'),
-		frameW: f0.w * scale,
-		frameH: f0.h * scale,
-		frames: sheet.frames.length,
-		fps: sheet.fps,
-	}
-}

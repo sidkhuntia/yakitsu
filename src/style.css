@@ -95,6 +95,8 @@ kbd {
 .world-life {
 	position: fixed;
 	inset: 0;
+	width: 100vw;
+	height: 100vh;
 	z-index: -1;
 	pointer-events: none;
 	overflow: hidden;
@@ -103,62 +105,6 @@ kbd {
 		rgba(10, 9, 25, 0) 30%,
 		rgba(10, 9, 25, 0.55) 100%
 	);
-}
-
-.sprite {
-	position: absolute;
-	image-rendering: pixelated;
-	background-repeat: no-repeat;
-}
-
-/*
- * The hero runs in place on the near lane while a yokai chases from the right.
- * menu.ts fills in each sheet (a data URL baked from src/systems/sprites) and
- * its geometry as custom properties.
- */
-.hero-run,
-.yokai-run {
-	width: var(--fw);
-	height: var(--fh);
-	background-image: var(--sheet);
-	animation: strip var(--dur) steps(var(--frames)) infinite;
-}
-
-.hero-run {
-	left: 7vw;
-	bottom: calc(100vh * 0.155 - 18px);
-}
-
-.yokai-run {
-	right: -160px;
-	bottom: calc(100vh * 0.155 - 14px);
-	animation:
-		strip var(--dur) steps(var(--frames)) infinite,
-		chase 14s linear infinite;
-}
-
-@keyframes strip {
-	to {
-		background-position: calc(var(--fw) * var(--frames) * -1) 0;
-	}
-}
-
-@keyframes chase {
-	0% {
-		right: -160px;
-	}
-	70% {
-		right: 72vw;
-		opacity: 1;
-	}
-	74% {
-		right: 72vw;
-		opacity: 0;
-	}
-	100% {
-		right: 72vw;
-		opacity: 0;
-	}
 }
 
 /* --- screens --------------------------------------------------------------- */
@@ -821,17 +767,10 @@ kbd {
 	.mode-card {
 		min-height: 0;
 	}
-
-	.hero-run,
-	.yokai-run {
-		display: none;
-	}
 }
 
 @media (prefers-reduced-motion: reduce) {
-	.game-title,
-	.hero-run,
-	.yokai-run {
+	.game-title {
 		animation: none;
 	}
 }

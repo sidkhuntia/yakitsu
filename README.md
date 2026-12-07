@@ -63,6 +63,7 @@ npm run build && npx wrangler deploy --name yakitsu-preview
 src/
 ├─ main.ts                 Game config, canvas fitting, screen switching
 ├─ menu.ts                 Landing menu, modals, the painted panorama
+├─ menuStage.ts            The menu's attract loop: a yokai typed down and slain
 ├─ lobby.ts                Friend lobby and /?room=CODE deep links
 ├─ scenes/
 │  ├─ Boot.ts              Preload with a progress bar

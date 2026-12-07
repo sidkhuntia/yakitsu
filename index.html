@@ -337,30 +337,61 @@
 					total += f[1]
 				})
 
-				function fetchOne(f) {
+				// A download that goes quiet this long is aborted and retried,
+				// so a stalled connection can never freeze the bar for good.
+				var STALL_MS = 6000
+
+				function fetchOne(f, tries) {
 					var mine = 0
+					var ctrl = window.AbortController
+						? new AbortController()
+						: null
+					var stall = 0
+					function arm() {
+						clearTimeout(stall)
+						stall = setTimeout(function () {
+							if (ctrl) ctrl.abort()
+						}, STALL_MS)
+					}
 					function add(n) {
 						n = Math.min(n, f[1] - mine)
 						mine += n
 						got += n
 						setProgress((got / total) * DOWNLOAD)
+						arm()
 					}
-					return fetch(f[0]).then(function (res) {
-						if (!res.ok) throw new Error(f[0] + ' ' + res.status)
-						if (!res.body || !res.body.getReader) {
-							return res.arrayBuffer().then(function () {
-								add(f[1])
-							})
-						}
-						var reader = res.body.getReader()
-						return (function pump() {
-							return reader.read().then(function (step) {
-								if (step.done) return add(f[1])
-								add(step.value.length)
-								return pump()
-							})
-						})()
-					})
+					arm()
+					return fetch(f[0], ctrl ? { signal: ctrl.signal } : {})
+						.then(function (res) {
+							if (!res.ok)
+								throw new Error(f[0] + ' ' + res.status)
+							arm()
+							if (!res.body || !res.body.getReader) {
+								return res.arrayBuffer().then(function () {
+									add(f[1])
+								})
+							}
+							var reader = res.body.getReader()
+							return (function pump() {
+								return reader.read().then(function (step) {
+									if (step.done) return add(f[1])
+									add(step.value.length)
+									return pump()
+								})
+							})()
+						})
+						.then(
+							function () {
+								clearTimeout(stall)
+							},
+							function (err) {
+								clearTimeout(stall)
+								// The bar never moves back; the retry recounts its bytes.
+								got -= mine
+								if (tries < 2) return fetchOne(f, tries + 1)
+								throw err
+							},
+						)
 				}
 
 				function attachCss(href) {
@@ -375,7 +406,11 @@
 					})
 				}
 
-				Promise.all(bundle.files.map(fetchOne))
+				Promise.all(
+					bundle.files.map(function (f) {
+						return fetchOne(f, 0)
+					}),
+				)
 					.then(function () {
 						return Promise.all(bundle.css.map(attachCss))
 					})

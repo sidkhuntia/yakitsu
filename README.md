@@ -64,6 +64,7 @@ src/
 ├─ main.ts                 Game config, canvas fitting, screen switching
 ├─ menu.ts                 Landing menu, modals, the painted panorama
 ├─ menuStage.ts            The menu's attract loop: a yokai typed down and slain
+├─ menuMusic.ts            The menu theme: starts on the first gesture, fades into a match
 ├─ lobby.ts                Friend lobby and /?room=CODE deep links
 ├─ scenes/
 │  ├─ Boot.ts              Preload with a progress bar
@@ -134,10 +135,20 @@ inside its frame and that walkers stand on their foot row.
 ### Sound
 
 There are no audio files. `sfx.ts` synthesizes every cue on the Web Audio
-clock, and `music.ts` plays a four-bar loop in the miyako-bushi scale (D Eb G A
-Bb). Koto-like plucks over a drone at the countdown; taiko, wood block and bass
-once the run starts; a lead line during spirit fever. In Endless the tempo
-rises with the pace.
+clock. `music.ts` plays two songs written out bar by bar in the miyako-bushi
+scale (D Eb G A Bb):
+
+- **Lantern path**, the menu theme, at 76 BPM. Four bars of koto and drone,
+  the tune twice on a shakuhachi-like lead, then a B section with soft taiko.
+  It starts on the first click or key, since browsers lock audio until then,
+  and fades out when a match starts (`menuMusic.ts`).
+- **Shrine at night**, the battle song: sixteen bars in A, A', B, B'. Koto and
+  drone at the countdown; taiko, wood block, bass and the lead once the run
+  starts; the lead doubles an octave up with hats during spirit fever. In
+  Endless the tempo rises with the pace.
+
+A tempo-synced echo gives the plucks and the lead some room, and a limiter
+keeps the mix under the sound effects.
 
 ### Endless pacing
 

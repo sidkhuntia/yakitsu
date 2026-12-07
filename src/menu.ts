@@ -7,6 +7,7 @@ import {
 import type { DifficultyId } from './systems/tuning'
 import { paintPanorama } from './systems/scenery/paint'
 import { initMenuStage } from './menuStage'
+import { initMenuMusic } from './menuMusic'
 
 /**
  * HTML shell controller: the landing menu, the modals, and the bridge events
@@ -42,6 +43,7 @@ export function initMenu(): void {
 
 	paintWorld()
 	initMenuStage()
+	initMenuMusic()
 
 	const howToModal = el('how-to-play-modal')
 	const settingsModal = el('settings-modal')

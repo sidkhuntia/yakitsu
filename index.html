@@ -21,8 +21,385 @@
 			name="twitter:description"
 			content="Type words fast to strike down monsters before they reach you." />
 		<meta name="twitter:image" content="/og.png" />
+		<link
+			rel="preload"
+			href="/assets/fonts/silkscreen-700.woff2"
+			as="font"
+			type="font/woff2"
+			crossorigin />
+		<!-- The splash paints before the stylesheet arrives, so it carries its own styles. -->
+		<style>
+			@font-face {
+				font-family: 'Silkscreen';
+				src: url('/assets/fonts/silkscreen-700.woff2') format('woff2');
+				font-weight: 700;
+				font-display: block;
+			}
+			html,
+			body.yk-loading {
+				background: #0a0919;
+			}
+			body.yk-loading {
+				overflow: hidden;
+			}
+			.yk-splash {
+				position: fixed;
+				inset: 0;
+				z-index: 1000;
+				display: flex;
+				flex-direction: column;
+				align-items: center;
+				justify-content: center;
+				gap: 18px;
+				background: radial-gradient(
+					circle at 50% 38%,
+					#2a1f55 0,
+					#120f2b 34%,
+					#0a0919 70%
+				);
+				color: #f1ecff;
+				font:
+					700 14px 'Silkscreen',
+					monospace;
+				text-transform: uppercase;
+				transition:
+					opacity 380ms ease,
+					transform 380ms ease;
+			}
+			.yk-splash.yk-out {
+				opacity: 0;
+				transform: scale(1.04);
+				pointer-events: none;
+			}
+			.yk-mask {
+				width: 128px;
+				height: 128px;
+				image-rendering: pixelated;
+				filter: drop-shadow(0 0 18px rgba(255, 179, 71, 0.35));
+				animation: yk-float 2.6s ease-in-out infinite;
+			}
+			.yk-title {
+				font-size: 44px;
+				letter-spacing: 2px;
+				color: #ffb347;
+				text-shadow:
+					4px 4px 0 #4c215a,
+					0 0 24px rgba(255, 179, 71, 0.3);
+			}
+			.yk-lanterns {
+				display: flex;
+				gap: 6px;
+				margin-top: 10px;
+				padding: 8px;
+				border: 3px solid #3a2f66;
+				background: #120f2b;
+				box-shadow: 0 0 0 3px #0a0919;
+			}
+			.yk-lanterns i {
+				width: 14px;
+				height: 22px;
+				background: #1c1638;
+				box-shadow: inset 0 -4px 0 #0a0919;
+				transition:
+					background 160ms,
+					box-shadow 160ms;
+			}
+			.yk-lanterns i.on {
+				background: #ffb347;
+				box-shadow:
+					inset 0 -4px 0 #c8323a,
+					inset 0 4px 0 #ffe0a8,
+					0 0 10px rgba(255, 179, 71, 0.55);
+			}
+			.yk-lanterns i.edge {
+				animation: yk-flicker 0.5s steps(2) infinite;
+			}
+			.yk-indeterminate .yk-lanterns i {
+				animation: yk-sweep 1.6s steps(1) infinite;
+			}
+			.yk-status {
+				display: flex;
+				gap: 12px;
+				color: #a59bd0;
+				letter-spacing: 1px;
+			}
+			.yk-status b {
+				min-width: 4ch;
+				color: #64ffda;
+				text-align: right;
+			}
+			.yk-indeterminate .yk-status b {
+				display: none;
+			}
+			.yk-tip {
+				position: absolute;
+				bottom: 36px;
+				max-width: 90vw;
+				color: #5a4a94;
+				font-size: 12px;
+				text-align: center;
+				transition: opacity 300ms;
+			}
+			.yk-error {
+				display: flex;
+				gap: 12px;
+				align-items: center;
+				color: #ff5c6c;
+			}
+			.yk-error button {
+				font: inherit;
+				color: #0a0919;
+				background: #ffb347;
+				border: 0;
+				padding: 6px 12px;
+				cursor: pointer;
+				text-transform: inherit;
+			}
+			.yk-error[hidden] {
+				display: none;
+			}
+			@keyframes yk-float {
+				50% {
+					transform: translateY(-8px);
+				}
+			}
+			@keyframes yk-flicker {
+				50% {
+					opacity: 0.55;
+				}
+			}
+			@keyframes yk-sweep {
+				0%,
+				20% {
+					background: #ffb347;
+				}
+				21% {
+					background: #1c1638;
+				}
+			}
+			@media (prefers-reduced-motion: reduce) {
+				.yk-splash,
+				.yk-mask,
+				.yk-lanterns i {
+					animation: none !important;
+					transition: none !important;
+				}
+			}
+		</style>
 	</head>
-	<body>
+	<body class="yk-loading">
+		<div
+			class="yk-splash"
+			id="yk-splash"
+			role="progressbar"
+			aria-label="Loading Yakitsku"
+			aria-valuemin="0"
+			aria-valuemax="100"
+			aria-valuenow="0">
+			<img class="yk-mask" src="/favicon.png" alt="" />
+			<div class="yk-title">Yakitsku</div>
+			<div class="yk-lanterns" aria-hidden="true">
+				<i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i
+				><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+			</div>
+			<p class="yk-status">
+				<span id="yk-phase">Lighting the lanterns</span
+				><b id="yk-pct">0%</b>
+			</p>
+			<div class="yk-error" id="yk-error" hidden>
+				<span>The shrine is out of reach.</span>
+				<button type="button" onclick="location.reload()">
+					Try again
+				</button>
+			</div>
+			<p class="yk-tip" id="yk-tip">
+				Tip: the first letter you type locks onto a monster
+			</p>
+		</div>
+		<script>
+			// Splash loader. Fetches the bundle listed in window.__YK_BUNDLE__
+			// (written by the build) as streams to show real progress, then hands
+			// it to the browser, which reuses the cached bytes. The game calls
+			// window.__ykSplash.done() once the menu is painted.
+			;(function () {
+				var root = document.getElementById('yk-splash')
+				var lamps = root.querySelectorAll('.yk-lanterns i')
+				var phaseEl = document.getElementById('yk-phase')
+				var pctEl = document.getElementById('yk-pct')
+				var tipEl = document.getElementById('yk-tip')
+				var DOWNLOAD = 0.9
+				var target = 0
+				var shown = 0
+				var finished = false
+				var lastLit = -1
+				var labelLocked = false
+				var tips = [
+					'Tip: the first letter you type locks onto a monster',
+					'Tip: a wrong letter turns red. Backspace it out',
+					'Tip: take the monster nearest the lanterns first',
+					'Tip: flawless words of 4+ letters send monsters to your rival',
+					'Tip: a 20-word combo sets off Spirit Fever',
+				]
+				var tipIndex = 0
+				var tipTimer = setInterval(function () {
+					tipEl.style.opacity = '0'
+					setTimeout(function () {
+						tipIndex = (tipIndex + 1) % tips.length
+						tipEl.textContent = tips[tipIndex]
+						tipEl.style.opacity = '1'
+					}, 300)
+				}, 3200)
+
+				function label(p) {
+					if (labelLocked) return
+					phaseEl.textContent =
+						p < 0.3
+							? 'Lighting the lanterns'
+							: p < 0.6
+								? 'Waking the yokai'
+								: 'Sharpening the blade'
+				}
+
+				function render() {
+					shown += (target - shown) * 0.18
+					if (target - shown < 0.002) shown = target
+					var lit = Math.round(shown * lamps.length)
+					if (lit !== lastLit) {
+						for (var i = 0; i < lamps.length; i++) {
+							lamps[i].className =
+								i < lit ? 'on' : i === lit ? 'edge' : ''
+						}
+						lastLit = lit
+					}
+					var pct = Math.floor(shown * 100)
+					pctEl.textContent = pct + '%'
+					root.setAttribute('aria-valuenow', String(pct))
+					label(shown / DOWNLOAD)
+					if (!finished || shown < 1) requestAnimationFrame(render)
+				}
+
+				function setProgress(p) {
+					target = Math.max(target, Math.min(1, p))
+				}
+
+				function leave() {
+					clearInterval(tipTimer)
+					root.classList.add('yk-out')
+					document.body.classList.remove('yk-loading')
+					setTimeout(function () {
+						root.remove()
+					}, 420)
+				}
+
+				window.__ykSplash = {
+					phase: function (text, p) {
+						labelLocked = true
+						phaseEl.textContent = text
+						setProgress(p)
+					},
+					done: function () {
+						if (finished) return
+						finished = true
+						setProgress(1)
+						// A warm cache loads in a blink: skip the victory lap.
+						if (performance.now() < 700) return leave()
+						root.classList.remove('yk-indeterminate')
+						var wait = setInterval(function () {
+							if (shown < 1) return
+							clearInterval(wait)
+							setTimeout(leave, 160)
+						}, 30)
+					},
+				}
+
+				function fail() {
+					clearInterval(tipTimer)
+					root.classList.remove('yk-indeterminate')
+					document.getElementById('yk-error').hidden = false
+					phaseEl.parentNode.hidden = true
+				}
+
+				requestAnimationFrame(render)
+
+				var bundle = window.__YK_BUNDLE__
+				if (!bundle) {
+					// Dev server: Vite loads the modules itself.
+					root.classList.add('yk-indeterminate')
+					for (var d = 0; d < lamps.length; d++) {
+						lamps[d].style.animationDelay = d * 0.1 + 's'
+					}
+					return
+				}
+
+				var total = 0
+				var got = 0
+				bundle.files.forEach(function (f) {
+					total += f[1]
+				})
+
+				function fetchOne(f) {
+					var mine = 0
+					function add(n) {
+						n = Math.min(n, f[1] - mine)
+						mine += n
+						got += n
+						setProgress((got / total) * DOWNLOAD)
+					}
+					return fetch(f[0]).then(function (res) {
+						if (!res.ok) throw new Error(f[0] + ' ' + res.status)
+						if (!res.body || !res.body.getReader) {
+							return res.arrayBuffer().then(function () {
+								add(f[1])
+							})
+						}
+						var reader = res.body.getReader()
+						return (function pump() {
+							return reader.read().then(function (step) {
+								if (step.done) return add(f[1])
+								add(step.value.length)
+								return pump()
+							})
+						})()
+					})
+				}
+
+				function attachCss(href) {
+					return new Promise(function (resolve, reject) {
+						var link = document.createElement('link')
+						link.rel = 'stylesheet'
+						link.crossOrigin = ''
+						link.href = href
+						link.onload = resolve
+						link.onerror = reject
+						document.head.appendChild(link)
+					})
+				}
+
+				Promise.all(bundle.files.map(fetchOne))
+					.then(function () {
+						return Promise.all(bundle.css.map(attachCss))
+					})
+					.then(function () {
+						var script = document.createElement('script')
+						script.type = 'module'
+						script.crossOrigin = ''
+						script.src = bundle.entry
+						script.onerror = fail
+						document.body.appendChild(script)
+					})
+					.catch(fail)
+			})()
+		</script>
+		<noscript>
+			<style>
+				.yk-splash {
+					display: none;
+				}
+			</style>
+			<p style="padding: 24px; color: #f1ecff">
+				Yakitsku needs JavaScript to run.
+			</p>
+		</noscript>
 		<canvas class="world" id="world" aria-hidden="true"></canvas>
 		<div class="world-life" aria-hidden="true">
 			<span class="sprite hero-run"></span>

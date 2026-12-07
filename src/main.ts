@@ -258,10 +258,31 @@ function startOnlineRun(d: StartOnlineDetail): void {
 	})
 }
 
-window.addEventListener('DOMContentLoaded', () => {
+/**
+ * Paint the menu, then lift the splash from index.html. The splash loader
+ * appends this module after the page has parsed, so DOMContentLoaded has
+ * already fired by now and the code runs straight away instead.
+ */
+async function showMenu(): Promise<void> {
+	const splash = window.__ykSplash
+	splash?.phase('Painting the shrine', 0.93)
+	// One frame so the label paints before sprite baking holds the thread.
+	await new Promise((r) => requestAnimationFrame(r))
 	initMenu()
 	initLobby()
+	const fonts = Promise.all(
+		['700 16px Silkscreen', '16px Silkscreen', '16px "Jersey 10"'].map(
+			(f) => document.fonts.load(f),
+		),
+	)
+	// A stalled font is not worth a stuck screen; the menu falls back.
+	await Promise.race([fonts, new Promise((r) => setTimeout(r, 2500))]).catch(
+		() => {},
+	)
+	requestAnimationFrame(() => splash?.done())
+}
 
+function wireApp(): void {
 	// Keep the canvas fitted to the window. Debounced: resize fires in bursts
 	// while dragging, and every pass does a forced layout read.
 	let resizeTimer = 0
@@ -337,4 +358,7 @@ window.addEventListener('DOMContentLoaded', () => {
 		if (game.scene.getScene('Horde')?.scene.isActive())
 			game.events.emit('yk-autopause')
 	})
-})
+}
+
+wireApp()
+void showMenu()

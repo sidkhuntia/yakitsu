@@ -85,6 +85,17 @@ tools/                     Dev pages: sprite gallery, favicon and social image
 `Arena`, the spawner and `roomLogic` import neither Phaser nor Workers, so the
 rules, the pacing and the lobby lifecycle are unit tested in plain Node.
 
+### Loading
+
+`index.html` opens on a splash with its own inline styles, so it paints before
+any script or stylesheet arrives. At build time a small plugin in
+`vite.config.ts` removes Vite's script and stylesheet tags and writes each
+bundle file's URL and byte size into the page. The splash fetches those files
+as streams and lights its lanterns as the bytes arrive, then hands them to the
+browser, which takes them from the cache. The menu lifts the splash once its
+fonts are in. Hashed files live under `/build`, which `public/_headers` caches
+for a year. The dev server keeps Vite's own tags, so there the bar just sweeps.
+
 ### The backdrop
 
 There is no background image. `paint.ts` draws the sky, moon, mountain ranges,

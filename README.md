@@ -7,6 +7,8 @@ every flawless word sends a monster across to them.
 
 Built with Phaser 3, TypeScript and Vite, hosted on Cloudflare Workers.
 
+**Play:** https://yakitsu.sidkhuntia.in
+
 ## Modes
 
 | Mode          | What it is                                                                   |
@@ -50,6 +52,9 @@ npm run verify       # typecheck + lint + tests + production build
 | `npm run test`       | Unit tests (Vitest)                                |
 | `npm run verify`     | Everything CI should run                           |
 | `npm run deploy`     | Build and deploy to the `yakitsu` Worker           |
+
+Production serves at `yakitsu.sidkhuntia.in`, a custom domain attached to the
+`yakitsu` Worker in the Cloudflare dashboard. It stays attached across deploys.
 
 To deploy a throwaway preview without touching production:
 

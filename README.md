@@ -156,27 +156,28 @@ Endless takes its shape from the Chrome dino run. The wave's speed comes from
 the clock, not from words dealt:
 
 ```
-wpm(t) = 25 + 16 × minutes        for the first 2.5 minutes
-       = 65 + 6 × minutes past it  after that, with no ceiling
+wpm(t) = 28 + 14 × (1 − e^(−t / 12 s)) + 6 × minutes
 ```
 
-The climb is linear, so you feel the run speed up from the first seconds. At the
-knee it eases into a slow creep, so everyone falls eventually. Monsters also walk
-faster: their crossing time drops from 3 to 2.2 word budgets by the knee. The
-scenery scroll and the music tempo follow the pace, so the speed-up shows and
-sounds. A new level arrives every 20 seconds with a chime. Monsters arrive in
-clusters of one to three, with a breather after, at the same throughput.
+The surge reaches a cruising pace of about 42 WPM inside the first half minute,
+so nobody waits around for monsters. After that the pace creeps up with no
+ceiling, so everyone falls eventually. Monsters also walk faster through the
+surge: their crossing time drops from 2.8 to 2.2 word budgets. The scenery
+scroll and the music tempo follow the pace, and a new level arrives every 20
+seconds with a chime. Monsters arrive in clusters of one to three, with a
+breather after, at the same throughput.
 
 `src/systems/versus/__tests__/endless.test.ts` pins this with simulated typists
 (steady speed, a lock-on pause per word, a 3% error rate, median of five seeds):
 
 | Typist  | Survives (median) |
 | ------- | ----------------- |
-| 25 WPM  | about 50 seconds  |
-| 40 WPM  | about 2 minutes   |
-| 60 WPM  | about 3.5 minutes |
-| 80 WPM  | about 7 minutes   |
-| 100 WPM | about 10 minutes  |
+| 25 WPM  | about 25 seconds  |
+| 35 WPM  | about 45 seconds  |
+| 45 WPM  | about 2 minutes   |
+| 60 WPM  | about 4.5 minutes |
+| 80 WPM  | about 8 minutes   |
+| 100 WPM | about 11 minutes  |
 
 A balance change that breaks the curve fails the test.
 

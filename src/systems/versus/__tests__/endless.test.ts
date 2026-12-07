@@ -94,12 +94,20 @@ function median(wpm: number): Run {
  * rewarded in proportion to their speed. Median of five seeds per speed.
  */
 describe('endless pacing', () => {
-	const curve = new Map([25, 40, 60, 100].map((wpm) => [wpm, median(wpm)]))
+	const curve = new Map(
+		[25, 40, 45, 60, 100].map((wpm) => [wpm, median(wpm)]),
+	)
 
-	it('ends a slow typist inside two minutes, but not instantly', () => {
+	it('ends a slow typist inside a minute, but not instantly', () => {
 		const r = curve.get(25) as Run
-		expect(r.seconds).toBeGreaterThan(30)
-		expect(r.seconds).toBeLessThan(120)
+		expect(r.seconds).toBeGreaterThan(15)
+		expect(r.seconds).toBeLessThan(60)
+	})
+
+	it('gives a 45 WPM typist about two minutes', () => {
+		const r = curve.get(45) as Run
+		expect(r.seconds).toBeGreaterThan(90)
+		expect(r.seconds).toBeLessThan(180)
 	})
 
 	it('gives a 60 WPM typist a few minutes', () => {

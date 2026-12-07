@@ -27,10 +27,11 @@ reverse. Preview: https://yakitsu-preview.siddhartha-khuntia.workers.dev
    drops your target. Before, a wrong letter was recorded and you had to
    backspace it out, so "PLSY" looked finished but the monster stayed.
    _Reverse:_ bring back the old record-and-backspace rule.
-2. **Endless pacing, shaped like the Chrome dino run.** It starts at 25 WPM
-   and climbs 16 WPM a minute until 2.5 minutes, then 6 a minute with no
-   ceiling. Monsters also walk faster as the run goes on, and a level arrives
-   every 20 seconds. _Reverse or tune:_ `ENDLESS_PACE` in
+2. **Endless pacing, shaped like the Chrome dino run.** It surges from 28 WPM
+   to a cruising pace of about 42 inside 30 seconds, then creeps up 6 WPM a
+   minute with no ceiling. Monsters walk faster through the surge, and a level
+   arrives every 20 seconds. The cost is that typists under 35 WPM last under
+   a minute. _Reverse or tune:_ `ENDLESS_PACE` in
    `src/systems/tuning.ts`.
 3. **Fullscreen on match start, on by default.** There is a toggle in
    Settings. Without fullscreen the game still fills the window.

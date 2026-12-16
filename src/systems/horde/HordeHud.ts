@@ -136,6 +136,7 @@ export class HordeHud {
 			)
 			this.wpmT = text(28, 76, '', 11, MUTED, 0)
 		} else {
+			this.chargeT = text(640, 70, '', 12, MUTED, 0.5)
 			this.hi = text(1252 - 150, 34, `HI ${pad(opts.best)}`, 22, MUTED, 1)
 			this.score = text(1252, 34, pad(0), 22, '#ffffff', 1)
 			this.clock = text(640, 22, '', 12, MUTED, 0.5)
@@ -220,7 +221,16 @@ export class HordeHud {
 	}
 
 	/** Endless: the speed the wave currently demands. */
-	setPace(level: number, wpm: number): void {
+	setPace(level: number, wpm: number, streak: number, shield: boolean): void {
+		this.chargeT?.setText(
+			[
+				streak >= 3 && `PERFECT ×${streak}`,
+				streak >= 5 && '+15%',
+				shield && 'SHIELD',
+			]
+				.filter(Boolean)
+				.join('  ·  '),
+		)
 		this.levelT?.setText(`LV ${level}  ·  PACE ${wpm} WPM`)
 	}
 

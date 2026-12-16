@@ -165,11 +165,30 @@ export function initMenu(): void {
 
 	// --- modes -------------------------------------------------------------
 	let botDifficulty: DifficultyId = 'medium'
+	let endlessDifficulty: DifficultyId = 'easy'
+	document
+		.querySelectorAll<HTMLElement>('.endless-diffs .chip')
+		.forEach((chip) => {
+			chip.addEventListener('click', () => {
+				endlessDifficulty =
+					(chip.dataset.difficulty as DifficultyId) ?? 'easy'
+				document
+					.querySelectorAll('.endless-diffs .chip')
+					.forEach((c) => {
+						c.classList.toggle('active', c === chip)
+						c.setAttribute('aria-pressed', String(c === chip))
+					})
+			})
+		})
 	const start = (mode: 'endless' | 'bot'): void => {
 		closeAllModals()
 		window.dispatchEvent(
 			new CustomEvent('startGame', {
-				detail: { mode, difficulty: botDifficulty },
+				detail: {
+					mode,
+					difficulty:
+						mode === 'endless' ? endlessDifficulty : botDifficulty,
+				},
 			}),
 		)
 	}

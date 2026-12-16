@@ -139,7 +139,7 @@ export default class Horde extends Phaser.Scene {
 		this.link = this.cfg.link
 		this.difficulty = this.versus
 			? (DIFFICULTIES[this.cfg.difficulty] ?? DIFFICULTIES.medium)
-			: ENDLESS
+			: { ...ENDLESS, id: this.cfg.difficulty }
 
 		this.settings = loadData().settings
 		this.arena = new Arena({
@@ -357,7 +357,10 @@ export default class Horde extends Phaser.Scene {
 			}
 			if (!/^[a-zA-Z]$/.test(e.key)) return
 			e.preventDefault()
+			const protectedBefore = this.arena.state.hasShield
 			this.apply(this.arena.type(e.key))
+			if (protectedBefore && !this.arena.state.hasShield)
+				this.hud.toast('SHIELD USED', COLORS.good)
 		})
 		// Realtime: a live match cannot be paused.
 		kb.on('keydown-ESC', () => {
@@ -427,12 +430,28 @@ export default class Horde extends Phaser.Scene {
 			// Endless speeds up every frame; each level is a small fanfare.
 			const wpm = endlessWpm(this.arena.clockMs)
 			const level = endlessLevel(this.arena.clockMs)
-			this.hud.setPace(level, Math.round(wpm))
+			this.hud.setPace(
+				level,
+				Math.round(wpm),
+				this.arena.state.perfectStreak,
+				this.arena.state.hasShield,
+			)
 			this.scroll = 40 + wpm * 1.4
 			this.music?.setTempo(MUSIC_BPM + (wpm - 25) * 0.7)
 			if (level !== this.level) {
 				this.level = level
-				this.hud.toast(`LEVEL ${level}`, COLORS.wave)
+				const unlock: Record<number, string> = {
+					4: 'KAPPA ACCELERATE',
+					7: 'KASA RESIST KNOCKBACK',
+					11: 'BAKENEKO DASH ON TYPOS',
+					15: 'MIXED WAVES',
+				}
+				this.hud.toast(
+					[`LEVEL ${level}`, unlock[level]]
+						.filter(Boolean)
+						.join(' · '),
+					COLORS.wave,
+				)
 				this.cue('speedup')
 			}
 		}
@@ -601,6 +620,26 @@ export default class Horde extends Phaser.Scene {
 				this.particles.burst(view.x, view.y - 40, COLORS.wave, 4, 140)
 			return
 		}
+		const enemy = this.arena.locked
+		if (
+			view &&
+			enemy?.personality &&
+			enemy.reactionAtMs === this.arena.clockMs
+		) {
+			const reaction = {
+				oni: 'SURGE',
+				kappa: 'BURST',
+				kasa: 'GUARD',
+				bakeneko: 'DASH',
+			}
+			this.floatText(
+				view.x,
+				view.y - 120,
+				reaction[enemy.personality],
+				COLORS.bad,
+				14,
+			)
+		}
 		this.juice.shake(0.5, 160)
 		this.juice.flash(0xff0000, 80)
 		this.cue('miss')
@@ -653,7 +692,11 @@ export default class Horde extends Phaser.Scene {
 			x,
 			y - 40,
 			view.isHeavy ? COLORS.sent : COLORS.wave,
-			26,
+			this.arena.state.perfectStreak >= 20
+				? 48
+				: this.arena.state.perfectStreak >= 3
+					? 34
+					: 26,
 			320,
 		)
 		this.juice.shake(e.flawless ? 0.7 : 0.45, 200)

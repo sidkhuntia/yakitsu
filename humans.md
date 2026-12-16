@@ -16,11 +16,8 @@ https://yakitsu-preview.siddhartha-khuntia.workers.dev
 3. **Duel a friend on two machines over the internet.** I tested duels in two
    browser windows, locally and on the preview. Real cross-network latency
    has not had a human on it.
-4. ~~**Approve a production deploy.**~~ Done on 2026-12-08 at
-   https://yakitsu.sidkhuntia.in. To return to the build from before today,
-   run `npx wrangler rollback 830c49bd-26fc-4443-aaf9-fc0a20ab6224`.
-5. **Say whether to push the branch or open a PR.** `feat/versus-sabotage` is
-   local only.
+Production runs the multiplayer game from `main` at https://yakitsu.sidkhuntia.in.
+Run `npm run verify` before `npm run deploy`. The Worker serves both the game and multiplayer rooms.
 
 ## Design calls I made (each is easy to reverse)
 

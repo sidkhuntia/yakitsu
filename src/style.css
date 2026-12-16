@@ -774,3 +774,21 @@ kbd {
 		animation: none;
 	}
 }
+
+.endless-options {
+	margin: 20px auto 0;
+	max-width: 720px;
+	text-align: center;
+}
+.endless-diffs {
+	display: flex;
+	justify-content: center;
+	flex-wrap: wrap;
+	gap: 6px;
+	margin-top: 8px;
+}
+.endless-options p {
+	font-size: 0.8rem;
+	line-height: 1.5;
+	opacity: 0.75;
+}

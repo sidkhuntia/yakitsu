@@ -155,6 +155,18 @@ scale (D Eb G A Bb):
 A tempo-synced echo gives the plucks and the lead some room, and a limiter
 keeps the mix under the sound effects.
 
+### Endless progression
+
+Select vocabulary difficulty before starting. Easy keeps familiar words throughout.
+Medium adds longer common words, Hard introduces uncommon spellings, and I am God
+starts with challenging vocabulary. All four share the same pace and three lives.
+
+Oni surge on mistakes. Kappa accelerate from level 4. Kasa resist knockback
+and briefly block it after mistakes from level 7. Bakeneko dash on mistakes
+from level 11. At level 15 the wave mixes all four equally. Five flawless
+words grant +15% points until the streak breaks. Every tenth grants one
+reaction shield, capped at one. Duels keep their original seeded rules.
+
 ### Endless pacing
 
 Endless takes its shape from the Chrome dino run. The wave's speed comes from

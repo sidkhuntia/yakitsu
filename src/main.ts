@@ -41,7 +41,7 @@ let assetsReady = false
 type Mode = 'endless' | 'bot'
 let pendingRun: { difficulty: string; mode: Mode } | null = null
 let lastRun: { difficulty: string; mode: Mode } = {
-	difficulty: 'medium',
+	difficulty: 'easy',
 	mode: 'endless',
 }
 
@@ -103,7 +103,11 @@ function botWords(): string[] {
 /** Config for an endless run or a practice duel against the bot. */
 function buildMatch(difficulty: string, mode: Mode): MatchConfig {
 	const id = (
-		difficulty in DIFFICULTIES ? difficulty : 'medium'
+		difficulty in DIFFICULTIES
+			? difficulty
+			: mode === 'endless'
+				? 'easy'
+				: 'medium'
 	) as DifficultyId
 	const seed = (Math.random() * 0xffffffff) >>> 0
 	const versus = mode === 'bot'
@@ -257,8 +261,9 @@ function wireApp(): void {
 	window.addEventListener('startGame', (e) => {
 		const detail = (e as CustomEvent<{ difficulty?: string; mode?: Mode }>)
 			.detail
-		const difficulty = detail?.difficulty ?? 'medium'
 		const mode: Mode = detail?.mode === 'bot' ? 'bot' : 'endless'
+		const difficulty =
+			detail?.difficulty ?? (mode === 'endless' ? 'easy' : 'medium')
 
 		if (loadData().settings.fullscreen) enterFullscreen()
 		setScreen('landing-screen', false)

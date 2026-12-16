@@ -167,7 +167,7 @@ export class EnemyView extends Phaser.GameObjects.Container {
 		this.enemyId = enemy.id
 		this.lane = enemy.lane
 		this.kind = enemy.kind
-		this.cast = castFor(enemy.kind, enemy.id)
+		this.cast = enemy.personality ?? castFor(enemy.kind, enemy.id)
 		const sent = enemy.origin === 'sent'
 		const accent = sent ? COLORS.sent : COLORS.wave
 

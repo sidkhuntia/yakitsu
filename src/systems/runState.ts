@@ -25,6 +25,15 @@ export class RunState {
 	score = 0
 	combo = 0
 	maxCombo = 0
+	perfectStreak = 0
+	hasShield = false
+
+	consumeShield(): boolean {
+		if (!this.hasShield) return false
+		this.hasShield = false
+		return true
+	}
+
 	lives: number
 	wordsCompleted = 0
 	level = 1
@@ -65,6 +74,7 @@ export class RunState {
 		 * the fairness model never accounted for.
 		 */
 		assistLevel = 1,
+		private readonly endless = false,
 	) {
 		this.lives = difficulty.lives
 		this.runStartMs = startMs
@@ -123,6 +133,7 @@ export class RunState {
 	recordKeystroke(correct: boolean, nowMs: number): void {
 		this.totalKeystrokes++
 		if (correct) this.totalCorrect++
+		else this.perfectStreak = 0
 		this.samples.push({
 			atMs: nowMs,
 			correct: correct ? 1 : 0,
@@ -226,6 +237,11 @@ export class RunState {
 
 		let earned = TUNING.scorePerChar * wordLength * comboMultiplier
 		if (perfect) earned *= TUNING.perfectBonus
+		if (this.endless) {
+			this.perfectStreak = perfect ? this.perfectStreak + 1 : 0
+			if (this.perfectStreak >= 5) earned *= 1.15
+			if (perfect && this.perfectStreak % 10 === 0) this.hasShield = true
+		}
 		if (nearMiss) earned *= TUNING.nearMissBonus
 		earned *= bankMultiplier
 		earned = Math.floor(earned)
@@ -252,6 +268,7 @@ export class RunState {
 	/** @returns true if the run just ended. */
 	loseLife(): boolean {
 		this.combo = 0
+		this.perfectStreak = 0
 		this.lives--
 		return this.lives <= 0
 	}

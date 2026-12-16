@@ -2,6 +2,8 @@ import { WordBank } from '../wordBank'
 import { deriveSeed, mulberry32, shuffled } from '../rng'
 import {
 	VERSUS,
+	endlessLevel,
+	TUNING,
 	budgetMsFor,
 	levelForWords,
 	speedForBudget,
@@ -75,8 +77,14 @@ export class WaveSpawner {
 		return this.nextAtMs
 	}
 
-	take(): SpawnSpec {
-		const word = this.bank.pick(this.spawned)
+	take(personality?: import('./personalities').Personality): SpawnSpec {
+		const word = this.pace
+			? this.bank.pick(
+					(endlessLevel(this.nextAtMs) - 1) * TUNING.wordsPerLevel,
+					this.difficulty.id,
+					personality,
+				)
+			: this.bank.pick(this.spawned)
 		// With a pace curve the clock sets the speed and the level decay is off;
 		// otherwise the speed tightens with words dealt.
 		const profile = this.pace

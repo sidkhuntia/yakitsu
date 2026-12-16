@@ -1,3 +1,8 @@
+import {
+	personalityFor,
+	personalitySpeed,
+	type Personality,
+} from './personalities'
 import { TypingEngine } from '../typingEngine'
 import { RunState } from '../runState'
 import { WordBank } from '../wordBank'
@@ -8,6 +13,7 @@ import {
 	budgetMsFor,
 	speedForBudget,
 	tierForWordsCompleted,
+	endlessLevel,
 	type DifficultyProfile,
 } from '../tuning'
 import { WaveSpawner, type Pace } from './spawner'
@@ -32,6 +38,10 @@ export interface Enemy {
 	shoved: number
 	/** Wrong keystrokes made against the current word, corrected or not. */
 	mistakes: number
+	personality?: Personality
+	spawnedAtMs?: number
+	reactionAtMs?: number
+	immuneUntilMs?: number
 	spikeUntilMs: number
 }
 
@@ -95,6 +105,8 @@ export class Arena {
 	private now = 0
 	private over = false
 	private wave = 0
+	private lastPersonalityLevel = 0
+	private readonly personalityRng: () => number
 	private sent = 0
 	private flawlessChain = 0
 
@@ -102,8 +114,14 @@ export class Arena {
 	private engine: TypingEngine | null = null
 
 	constructor(private readonly opts: ArenaOptions) {
+		this.personalityRng = mulberry32(deriveSeed(opts.seed, 4))
 		this.assist = opts.assistLevel ?? 1
-		this.state = new RunState(opts.difficulty, 0, this.assist)
+		this.state = new RunState(
+			opts.difficulty,
+			0,
+			this.assist,
+			Boolean(opts.pace),
+		)
 		this.spawner = new WaveSpawner(
 			opts.seed,
 			opts.thesaurus,
@@ -154,7 +172,13 @@ export class Arena {
 		this.state.tick(this.now)
 
 		while (this.spawner.nextAt <= this.now) {
-			const spec = this.spawner.take()
+			const level = endlessLevel(this.spawner.nextAt)
+			const debut = level > this.lastPersonalityLevel
+			this.lastPersonalityLevel = level
+			const personality = this.opts.pace
+				? personalityFor(level, debut, this.personalityRng)
+				: undefined
+			const spec = this.spawner.take(personality)
 			events.push(
 				this.addEnemy({
 					lane: spec.lane,
@@ -163,6 +187,8 @@ export class Arena {
 					origin: 'wave',
 					speed: spec.speed,
 					shield: 0,
+					personality,
+					spawnedAtMs: spec.atMs,
 				}),
 			)
 		}
@@ -176,8 +202,17 @@ export class Arena {
 
 		for (const e of this.enemies.slice()) {
 			const spiking = this.now < e.spikeUntilMs
-			const mul = spiking ? TUNING.mistakeSpeedSpike : 1
-			e.travel += (e.speed * mul * dtMs) / 1000
+			const mul = spiking
+				? TUNING.mistakeSpeedSpike *
+					(e.personality === 'kappa' ? 1.3 : 1)
+				: 1
+			const personalityMul = e.personality
+				? personalitySpeed(
+						e.personality,
+						this.now - (e.spawnedAtMs ?? this.now),
+					)
+				: 1
+			e.travel += (e.speed * mul * personalityMul * dtMs) / 1000
 			if (e.travel >= TUNING.travelDistance) {
 				events.push(...this.hitPlayer(e))
 				if (this.over) break
@@ -219,13 +254,32 @@ export class Arena {
 
 		if (correct) {
 			const room = TUNING.maxKnockbackPx - e.shoved
-			const px = Math.min(TUNING.knockbackPx, Math.max(0, room))
+			const immune =
+				e.personality === 'kasa' && this.now < (e.immuneUntilMs ?? 0)
+			const px = immune
+				? 0
+				: Math.min(
+						TUNING.knockbackPx *
+							(e.personality === 'kasa' ? 0.5 : 1),
+						Math.max(0, room),
+					)
 			const back = Math.min(px, e.travel)
 			e.travel -= back
 			e.shoved += px
 		} else {
 			e.mistakes++
-			e.spikeUntilMs = this.now + TUNING.mistakeSpikeMs
+			if (
+				(!e.personality ||
+					this.now - (e.reactionAtMs ?? -Infinity) >= 1500) &&
+				!(this.opts.pace && this.state.consumeShield())
+			) {
+				if (e.personality === 'bakeneko')
+					e.travel += TUNING.travelDistance * 0.08
+				else if (e.personality === 'kasa')
+					e.immuneUntilMs = this.now + 800
+				else e.spikeUntilMs = this.now + TUNING.mistakeSpikeMs
+				e.reactionAtMs = this.now
+			}
 		}
 
 		if (engine.isComplete()) events.push(...this.finishWord(e))
@@ -268,7 +322,14 @@ export class Arena {
 	private addEnemy(
 		spec: Pick<
 			Enemy,
-			'lane' | 'word' | 'kind' | 'origin' | 'speed' | 'shield'
+			| 'lane'
+			| 'word'
+			| 'kind'
+			| 'origin'
+			| 'speed'
+			| 'shield'
+			| 'personality'
+			| 'spawnedAtMs'
 		>,
 	): ArenaEvent {
 		const id =

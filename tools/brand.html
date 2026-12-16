@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="UTF-8" />
+		<title>Yakitsku brand images</title>
+		<link rel="stylesheet" href="/src/style.css" />
+		<style>
+			body {
+				background: #171236;
+				color: #c9c5df;
+				font: 14px monospace;
+				margin: 16px;
+				overflow: auto;
+			}
+			canvas {
+				image-rendering: pixelated;
+				display: block;
+				margin: 8px 0 16px;
+			}
+			a {
+				color: #64ffda;
+			}
+		</style>
+	</head>
+	<body>
+		<p>
+			The favicon and the social preview, painted from the game's own art.
+			Run <code>npm run dev</code>, open <code>/tools/brand.html</code>,
+			and save each image over <code>public/favicon.png</code> and
+			<code>public/og.png</code>.
+		</p>
+		<a id="fav-link" download="favicon.png">favicon.png</a>
+		<canvas id="favicon"></canvas>
+		<a id="og-link" download="og.png">og.png</a>
+		<canvas id="og"></canvas>
+		<script type="module">
+			import { bakeAll } from '/src/systems/sprites/bake.ts'
+			import { paintPanorama } from '/src/systems/scenery/paint.ts'
+
+			await document.fonts.load('700 120px Silkscreen')
+			await document.fonts.load('40px "Jersey 10"')
+			const sheets = bakeAll()
+			const frame = (key, i = 0) => sheets.get(key).frames[i]
+			const pix = (p) => {
+				const c = document.createElement('canvas')
+				c.width = p.w
+				c.height = p.h
+				p.drawTo(c.getContext('2d'), 0, 0)
+				return c
+			}
+
+			// Favicon: the kitsune mask on a night disc, 32 art pixels at 2x.
+			const fav = document.getElementById('favicon')
+			fav.width = fav.height = 64
+			const f = fav.getContext('2d')
+			f.imageSmoothingEnabled = false
+			f.fillStyle = '#171236'
+			f.beginPath()
+			f.arc(32, 32, 31, 0, Math.PI * 2)
+			f.fill()
+			f.drawImage(pix(frame('hero_run', 1)), 17, 1, 19, 19, 4, 4, 57, 57)
+			document.getElementById('fav-link').href =
+				fav.toDataURL('image/png')
+
+			// Social preview: the shrine, the title, the hero and three yokai.
+			const og = document.getElementById('og')
+			og.width = 1200
+			og.height = 630
+			const g = og.getContext('2d')
+			g.imageSmoothingEnabled = false
+			const pano = paintPanorama()
+			const s = og.width / pano.width
+			g.drawImage(
+				pano,
+				0,
+				og.height - pano.height * s,
+				pano.width * s,
+				pano.height * s,
+			)
+			g.fillStyle = 'rgba(10, 9, 25, 0.35)'
+			g.fillRect(0, 0, og.width, og.height)
+			g.textAlign = 'center'
+			g.font = '700 132px Silkscreen'
+			g.fillStyle = '#c8323a'
+			g.fillText('YAKITSKU', 600, 210)
+			g.fillStyle = '#ffb347'
+			g.fillText('YAKITSKU', 600, 200)
+			g.font = '44px "Jersey 10"'
+			g.fillStyle = '#f1ecff'
+			g.fillText('Type to strike. Hold the moonlit shrine.', 600, 270)
+			const footOf = { hero: 45 }
+			const draw = (key, i, x, y, scale) => {
+				const p = frame(key, i)
+				const fy = footOf[key] ?? 37
+				g.drawImage(
+					pix(p),
+					x - (p.w * scale) / 2,
+					y - fy * scale,
+					p.w * scale,
+					p.h * scale,
+				)
+			}
+			draw('hero_run', 2, 210, 585, 5)
+			draw('kasa_run', 3, 760, 560, 4)
+			draw('oni_run', 1, 900, 600, 5)
+			draw('kappa_run', 5, 1060, 570, 4)
+			// A word tag over the oni.
+			g.font = '700 30px Silkscreen'
+			const word = 'STRIKE'
+			const w = g.measureText(word).width + 28
+			g.fillStyle = 'rgba(11, 16, 32, 0.95)'
+			g.fillRect(900 - w / 2, 388, w, 44)
+			g.strokeStyle = '#64ffda'
+			g.lineWidth = 3
+			g.strokeRect(900 - w / 2, 388, w, 44)
+			g.fillStyle = '#00e676'
+			g.textAlign = 'left'
+			const x0 = 900 - w / 2 + 14
+			g.fillText('STR', x0, 421)
+			g.fillStyle = '#ffffff'
+			g.fillText('IKE', x0 + g.measureText('STR').width, 421)
+			document.getElementById('og-link').href = og.toDataURL('image/png')
+			document.body.dataset.ready = '1'
+		</script>
+	</body>
+</html>

@@ -1,7 +1,12 @@
 import Phaser from 'phaser'
 import Boot from './scenes/Boot'
-import Play from './scenes/Play'
+import Horde from './scenes/Horde'
+import { BotLink } from './net/botLink'
+import type { MatchConfig } from './net/link'
+import { DIFFICULTIES, type DifficultyId } from './systems/tuning'
 import { initMenu } from './menu'
+import { loadData } from './systems/persistence'
+import { initLobby, type StartOnlineDetail } from './lobby'
 import './style.css'
 
 const GAME_WIDTH = 1280
@@ -22,10 +27,7 @@ const config: Phaser.Types.Core.GameConfig = {
 		mode: Phaser.Scale.FIT,
 		autoCenter: Phaser.Scale.CENTER_BOTH,
 	},
-	// No Arcade physics: collision is explicit AABB in the Play scene, which
-	// avoids the scale/offset interaction that made the old hitboxes a guessing
-	// game.
-	scene: [Boot, Play],
+	scene: [Boot, Horde],
 }
 
 const game = new Phaser.Game(config)
@@ -36,16 +38,21 @@ const game = new Phaser.Game(config)
  * missing-texture and missing-audio failures on a fast click.
  */
 let assetsReady = false
-let pendingDifficulty: string | null = null
+type Mode = 'endless' | 'bot'
+let pendingRun: { difficulty: string; mode: Mode } | null = null
+let lastRun: { difficulty: string; mode: Mode } = {
+	difficulty: 'medium',
+	mode: 'endless',
+}
 
 // Registered synchronously after the Game is constructed, so it is always in
 // place before Boot reaches create().
 game.events.on('yk-assets-ready', () => {
 	assetsReady = true
-	if (pendingDifficulty) {
-		const d = pendingDifficulty
-		pendingDifficulty = null
-		startRun(d)
+	if (pendingRun) {
+		const r = pendingRun
+		pendingRun = null
+		startRun(r.difficulty, r.mode)
 	}
 })
 
@@ -86,28 +93,54 @@ function setScreen(
 	})
 }
 
-function refreshHighScore(): void {
-	const el = document.getElementById('high-score-value')
-	if (!el) return
-	try {
-		const raw = localStorage.getItem('yatiksu-save-v1')
-		const best = raw ? (JSON.parse(raw)?.bestScore ?? 0) : 0
-		el.textContent = Number(best).toLocaleString()
-	} catch {
-		el.textContent = '0'
+/** Words a practice bot draws from: the 4-8 letter tiers, upper case. */
+function botWords(): string[] {
+	const t = window.THESAURUS
+	if (!t) return []
+	return [...(t.small ?? []), ...(t.medium ?? [])].map((w) => w.toUpperCase())
+}
+
+/** Config for an endless run or a practice duel against the bot. */
+function buildMatch(difficulty: string, mode: Mode): MatchConfig {
+	const id = (
+		difficulty in DIFFICULTIES ? difficulty : 'medium'
+	) as DifficultyId
+	const seed = (Math.random() * 0xffffffff) >>> 0
+	const versus = mode === 'bot'
+	return {
+		mode: versus ? 'versus' : 'solo',
+		seed,
+		difficulty: id,
+		playerIndex: 0,
+		opponentName: 'Bot',
+		countdownMs: versus ? 3000 : 1200,
+		link: versus
+			? new BotLink({
+					// Slower than the difficulty's gate pace so practice is winnable.
+					wpm: Math.round(
+						(60000 / DIFFICULTIES[id].msPerChar / 5) * 0.85,
+					),
+					lives: DIFFICULTIES[id].lives,
+					words: botWords(),
+					seed: seed ^ 0x5bd1e995,
+					leakChance: 0.22,
+				})
+			: null,
 	}
 }
 
-/** Boot a run at the given difficulty, always from a clean scene. */
-function startRun(difficulty: string): void {
-	game.registry.set('difficulty', difficulty)
-	const play = game.scene.getScene('Play')
-	if (play?.scene.isActive()) play.scene.restart()
-	else game.scene.start('Play')
+/** Start (or restart) the battlefield with a match config. */
+function startHorde(match: MatchConfig): void {
+	game.registry.set('match', match)
+	const scene = game.scene.getScene('Horde')
+	if (scene?.scene.isActive()) scene.scene.restart()
+	else game.scene.start('Horde')
 }
 
-function getCanvas(): HTMLCanvasElement | null {
-	return document.querySelector('#app canvas')
+/** Boot a run, always from a clean scene and a fresh deal. */
+function startRun(difficulty: string, mode: Mode = 'endless'): void {
+	lastRun = { difficulty, mode }
+	startHorde(buildMatch(difficulty, mode))
 }
 
 function setFullscreenLabel(text: string): void {
@@ -115,90 +148,46 @@ function setFullscreenLabel(text: string): void {
 	if (label) label.textContent = text
 }
 
-async function toggleFullscreen(): Promise<void> {
-	const canvas = getCanvas()
-	if (!canvas) return
-	try {
-		if (!document.fullscreenElement) {
-			await canvas.requestFullscreen()
-			game.scale.refresh()
-		} else {
-			await document.exitFullscreen()
-		}
-	} catch (err) {
-		console.warn('Fullscreen unavailable:', err)
-	}
+/**
+ * Fullscreen the whole page, so the HTML chrome around the canvas comes along.
+ * Browsers only allow it inside a click or keypress, which is why a match
+ * asks for it from the start handler and not once the scene is up.
+ */
+function enterFullscreen(): void {
+	if (document.fullscreenElement) return
+	document.documentElement
+		.requestFullscreen({ navigationUI: 'hide' })
+		.catch(() => {
+			// Refused (no gesture, iframe, user setting): the game still
+			// fills the window.
+		})
 }
 
-function syncFullscreenChrome(): void {
+function toggleFullscreen(): void {
+	if (document.fullscreenElement)
+		void document.exitFullscreen().catch(() => {})
+	else enterFullscreen()
+}
+
+function onFullscreenChange(): void {
 	const active = Boolean(document.fullscreenElement)
-	getCanvas()?.classList.toggle('fullscreen-canvas', active)
 	setFullscreenLabel(active ? 'Exit Fullscreen' : 'Fullscreen')
+	// Esc leaves fullscreen before the game sees the key: pause instead.
+	if (!active && game.scene.getScene('Horde')?.scene.isActive())
+		game.events.emit('yk-autopause')
 	rescale()
 }
 
-/**
- * Size the canvas to the space the page chrome leaves over, and hand that
- * number to Phaser.
- *
- * The canvas is a fixed 1280x720. Rather than letting flex decide its size
- * (which measures mid-layout and can feed the canvas its own dimensions back,
- * making it grow on every pass) the available box is computed explicitly from
- * the viewport minus the header, hint bar and container chrome. The scale is
- * clamped to 1 so the game never upscales past its native resolution, which
- * would only blur the pixel art.
- */
+/** Fit the 16:9 canvas to the whole window, letterboxed. */
 function rescale(): void {
 	const app = document.getElementById('app')
-	const container = document.querySelector<HTMLElement>('.game-container')
-	if (!app || !container) return
-
 	const screen = document.getElementById('game-screen')
-	if (screen?.classList.contains('hidden')) return
-
-	const styles = getComputedStyle(container)
-	const chromeX =
-		parseFloat(styles.borderLeftWidth) +
-		parseFloat(styles.borderRightWidth) +
-		parseFloat(styles.paddingLeft) +
-		parseFloat(styles.paddingRight)
-	const chromeY =
-		parseFloat(styles.borderTopWidth) +
-		parseFloat(styles.borderBottomWidth) +
-		parseFloat(styles.paddingTop) +
-		parseFloat(styles.paddingBottom)
-
-	// Everything in the column above the canvas: header + hint bar + gaps.
-	const siblings = Array.from(container.parentElement?.children ?? []).filter(
-		(el): el is HTMLElement =>
-			el instanceof HTMLElement && el !== container,
+	if (!app || !screen || screen.classList.contains('hidden')) return
+	const scale = Math.min(
+		window.innerWidth / GAME_WIDTH,
+		window.innerHeight / GAME_HEIGHT,
 	)
-	const aboveH = siblings.reduce((sum, el) => {
-		const r = el.getBoundingClientRect()
-		return sum + r.height
-	}, 0)
-	const marginH = siblings.reduce(
-		(sum, el) => sum + parseFloat(getComputedStyle(el).marginBottom || '0'),
-		0,
-	)
-
-	const screenStyles = screen ? getComputedStyle(screen) : null
-	const padY = screenStyles
-		? parseFloat(screenStyles.paddingTop) +
-			parseFloat(screenStyles.paddingBottom)
-		: 0
-	const padX = screenStyles
-		? parseFloat(screenStyles.paddingLeft) +
-			parseFloat(screenStyles.paddingRight)
-		: 0
-
-	const availW = window.innerWidth - padX - chromeX
-	const availH = window.innerHeight - padY - chromeY - aboveH - marginH
-	if (availW <= 0 || availH <= 0) return
-
-	const scale = Math.min(availW / GAME_WIDTH, availH / GAME_HEIGHT, 1)
-
-	// Give the canvas an explicit box, then tell Phaser that size.
+	if (scale <= 0) return
 	const w = Math.floor(GAME_WIDTH * scale)
 	const h = Math.floor(GAME_HEIGHT * scale)
 	app.style.width = `${w}px`
@@ -207,9 +196,46 @@ function rescale(): void {
 	game.scale.refresh()
 }
 
-window.addEventListener('DOMContentLoaded', () => {
-	initMenu()
+/** Start a live match from the lobby. The room client stays alive for a rematch. */
+function startOnlineRun(d: StartOnlineDetail): void {
+	startHorde({
+		mode: 'versus',
+		seed: d.start.seed,
+		difficulty: d.start.difficulty,
+		playerIndex: d.client.slot ?? 0,
+		opponentName: d.opponentName,
+		countdownMs: d.start.countdownMs,
+		link: d.client.matchLink(),
+		handicap: d.start.handicap,
+		online: true,
+	})
+}
 
+/**
+ * Paint the menu, then lift the splash from index.html. The splash loader
+ * appends this module after the page has parsed, so DOMContentLoaded has
+ * already fired by now and the code runs straight away instead.
+ */
+async function showMenu(): Promise<void> {
+	const splash = window.__ykSplash
+	splash?.phase('Painting the shrine', 0.93)
+	// One frame so the label paints before sprite baking holds the thread.
+	await new Promise((r) => requestAnimationFrame(r))
+	initMenu()
+	initLobby()
+	const fonts = Promise.all(
+		['700 16px Silkscreen', '16px Silkscreen', '16px "Jersey 10"'].map(
+			(f) => document.fonts.load(f),
+		),
+	)
+	// A stalled font is not worth a stuck screen; the menu falls back.
+	await Promise.race([fonts, new Promise((r) => setTimeout(r, 2500))]).catch(
+		() => {},
+	)
+	requestAnimationFrame(() => splash?.done())
+}
+
+function wireApp(): void {
 	// Keep the canvas fitted to the window. Debounced: resize fires in bursts
 	// while dragging, and every pass does a forced layout read.
 	let resizeTimer = 0
@@ -223,48 +249,72 @@ window.addEventListener('DOMContentLoaded', () => {
 
 	document
 		.getElementById('fullscreen-btn')
-		?.addEventListener('click', () => void toggleFullscreen())
-	document.addEventListener('fullscreenchange', syncFullscreenChrome)
+		?.addEventListener('click', toggleFullscreen)
+	document.addEventListener('fullscreenchange', onFullscreenChange)
 
 	// The inline menu script in index.html dispatches these once the player has
 	// chosen a difficulty.
 	window.addEventListener('startGame', (e) => {
-		const detail = (e as CustomEvent<{ difficulty?: string }>).detail
+		const detail = (e as CustomEvent<{ difficulty?: string; mode?: Mode }>)
+			.detail
 		const difficulty = detail?.difficulty ?? 'medium'
+		const mode: Mode = detail?.mode === 'bot' ? 'bot' : 'endless'
 
+		if (loadData().settings.fullscreen) enterFullscreen()
 		setScreen('landing-screen', false)
 		setScreen('game-screen', true)
 
 		if (!assetsReady) {
-			pendingDifficulty = difficulty
+			pendingRun = { difficulty, mode }
 			return
 		}
-		startRun(difficulty)
+		startRun(difficulty, mode)
+	})
+
+	// "Play again" from a horde or practice results screen.
+	window.addEventListener('hordeRematch', () =>
+		startRun(lastRun.difficulty, lastRun.mode),
+	)
+
+	window.addEventListener('startOnline', (e) => {
+		const d = (e as CustomEvent<StartOnlineDetail>).detail
+		// Usually still inside the click on Ready; if not, the browser refuses.
+		if (loadData().settings.fullscreen) enterFullscreen()
+		setScreen('landing-screen', false)
+		setScreen('game-screen', true)
+		if (!assetsReady) {
+			// Boot is still loading; start once it finishes.
+			game.events.once('yk-assets-ready', () => startOnlineRun(d))
+			return
+		}
+		startOnlineRun(d)
+	})
+
+	// Results screen -> the room's lobby. The lobby screen shows itself.
+	window.addEventListener('onlineLobby', () => {
+		const s = game.scene.getScene('Horde')
+		if (s?.scene.isActive()) game.scene.stop('Horde')
+		setScreen('game-screen', false)
 	})
 
 	window.addEventListener('returnToMenu', () => {
 		if (document.fullscreenElement)
 			void document.exitFullscreen().catch(() => {})
 
-		for (const key of ['Play']) {
-			const s = game.scene.getScene(key)
-			if (s?.scene.isActive()) game.scene.stop(key)
-		}
+		if (game.scene.getScene('Horde')?.scene.isActive())
+			game.scene.stop('Horde')
 
-		pendingDifficulty = null
+		pendingRun = null
 		setScreen('game-screen', false)
 		setScreen('landing-screen', true)
 	})
 
-	// Settings are read at Play.create(), so a change simply applies to the
-	// next run. Restarting a live run here would be a surprising data loss.
-	window.addEventListener('settingsChanged', refreshHighScore)
-
 	// Alt-tabbing away and coming back to a dead avatar is never fair.
 	window.addEventListener('blur', () => {
-		const play = game.scene.getScene('Play') as Play | undefined
-		if (play?.scene.isActive() && !play.scene.isPaused()) {
+		if (game.scene.getScene('Horde')?.scene.isActive())
 			game.events.emit('yk-autopause')
-		}
 	})
-})
+}
+
+wireApp()
+void showMenu()

@@ -4,7 +4,10 @@ import {
 	updateSettings,
 	type Settings,
 } from './systems/persistence'
-import { DIFFICULTIES, type DifficultyId } from './systems/tuning'
+import type { DifficultyId } from './systems/tuning'
+import { paintPanorama } from './systems/scenery/paint'
+import { initMenuStage } from './menuStage'
+import { initMenuMusic } from './menuMusic'
 
 /**
  * HTML shell controller: the landing menu, the modals, and the bridge events
@@ -25,10 +28,6 @@ function setHidden(id: string, hidden: boolean): void {
 	el(id)?.classList.toggle('hidden', hidden)
 }
 
-function fmt(n: number): string {
-	return Number(n || 0).toLocaleString()
-}
-
 /** Reads the save blob defensively; the menu must never throw. */
 function readSave(): ReturnType<typeof loadData> {
 	return loadData()
@@ -42,10 +41,13 @@ export function initMenu(): void {
 	// Both screens start with the game hidden via CSS; make it explicit.
 	setHidden('game-screen', true)
 
-	const difficultyModal = el('difficulty-modal')
+	paintWorld()
+	initMenuStage()
+	initMenuMusic()
+
 	const howToModal = el('how-to-play-modal')
 	const settingsModal = el('settings-modal')
-	const allModals = [difficultyModal, howToModal, settingsModal].filter(
+	const allModals = [howToModal, settingsModal].filter(
 		(m): m is HTMLElement => m !== null,
 	)
 
@@ -95,46 +97,36 @@ export function initMenu(): void {
 		}
 	})
 
-	// --- high scores -------------------------------------------------------
+	// --- records -----------------------------------------------------------
 	function renderRecords(): void {
 		const data = readSave()
-		const best = el('high-score-value')
-		if (best) best.textContent = fmt(data.bestScore)
-
-		const table = el('records-body')
-		if (!table) return
-		table.innerHTML = ''
-		for (const id of Object.keys(DIFFICULTIES) as DifficultyId[]) {
-			const r = data.records[id]
-			const tr = document.createElement('tr')
-			tr.innerHTML = `
-				<td class="rec-name">${DIFFICULTIES[id].label}</td>
-				<td>${fmt(r.bestScore)}</td>
-				<td>${fmt(r.bestWPM)}</td>
-				<td>${r.longestCombo}</td>
-				<td>${r.runs}</td>`
-			table.appendChild(tr)
-		}
-
-		const totals = el('totals-line')
-		if (totals) {
-			totals.textContent = `${fmt(data.totalWordsTyped)} words typed across ${fmt(data.totalRuns)} runs`
-		}
+		const best = el('endless-best')
+		if (best) best.textContent = String(data.endless.best).padStart(6, '0')
+		const duel = el('duel-record')
+		const { wins, losses } = data.duels
+		if (duel)
+			duel.textContent =
+				wins + losses > 0
+					? `${wins} won · ${losses} lost`
+					: 'Share a room code'
 	}
 
 	// --- settings ----------------------------------------------------------
 	const soundToggle = el<HTMLElement>('sound-toggle')
 	const musicToggle = el<HTMLElement>('music-toggle')
 	const shakeToggle = el<HTMLElement>('shake-toggle')
+	const fullscreenToggle = el<HTMLElement>('fullscreen-toggle')
 
 	function paintToggles(): void {
 		const s: Settings = readSave().settings
 		soundToggle?.classList.toggle('active', !s.muted)
 		musicToggle?.classList.toggle('active', s.musicVolume > 0)
 		shakeToggle?.classList.toggle('active', s.screenShake)
+		fullscreenToggle?.classList.toggle('active', s.fullscreen)
 		soundToggle?.setAttribute('aria-pressed', String(!s.muted))
 		musicToggle?.setAttribute('aria-pressed', String(s.musicVolume > 0))
 		shakeToggle?.setAttribute('aria-pressed', String(s.screenShake))
+		fullscreenToggle?.setAttribute('aria-pressed', String(s.fullscreen))
 	}
 
 	function bindToggle(
@@ -153,6 +145,7 @@ export function initMenu(): void {
 		musicVolume: s.musicVolume > 0 ? 0 : 0.35,
 	}))
 	bindToggle(shakeToggle, (s) => ({ screenShake: !s.screenShake }))
+	bindToggle(fullscreenToggle, (s) => ({ fullscreen: !s.fullscreen }))
 
 	el('reset-data-btn')?.addEventListener('click', () => {
 		if (
@@ -170,20 +163,34 @@ export function initMenu(): void {
 		window.dispatchEvent(new CustomEvent('settingsChanged'))
 	})
 
-	// --- flow --------------------------------------------------------------
-	el('start-game-btn')?.addEventListener('click', () =>
-		showModal(difficultyModal),
-	)
-
-	document.querySelectorAll<HTMLElement>('.difficulty-btn').forEach((btn) => {
-		btn.addEventListener('click', () => {
-			const difficulty =
-				(btn.dataset.difficulty as DifficultyId) ?? 'medium'
-			closeAllModals()
-			window.dispatchEvent(
-				new CustomEvent('startGame', { detail: { difficulty } }),
-			)
-		})
+	// --- modes -------------------------------------------------------------
+	let botDifficulty: DifficultyId = 'medium'
+	const start = (mode: 'endless' | 'bot'): void => {
+		closeAllModals()
+		window.dispatchEvent(
+			new CustomEvent('startGame', {
+				detail: { mode, difficulty: botDifficulty },
+			}),
+		)
+	}
+	el('endless-btn')?.addEventListener('click', () => start('endless'))
+	const botCard = el('bot-card')
+	botCard?.addEventListener('click', (e) => {
+		const chip = (e.target as HTMLElement).closest<HTMLElement>('.chip')
+		if (chip) {
+			botDifficulty =
+				(chip.dataset.difficulty as DifficultyId) ?? 'medium'
+			botCard
+				.querySelectorAll('.chip')
+				.forEach((c) => c.classList.toggle('active', c === chip))
+		}
+		start('bot')
+	})
+	botCard?.addEventListener('keydown', (e) => {
+		if (e.key === 'Enter' || e.key === ' ') {
+			e.preventDefault()
+			start('bot')
+		}
 	})
 
 	el('how-to-play-btn')?.addEventListener('click', () =>
@@ -199,13 +206,20 @@ export function initMenu(): void {
 	})
 
 	document.addEventListener('keydown', (e) => {
-		if (e.key !== 'Escape') return
-		// In-game, ESC belongs to Phaser. Only the menu handles it here.
-		if (gameScreen.classList.contains('hidden')) {
-			if (openModal) {
-				closeModal(openModal)
-				e.preventDefault()
-			}
+		// In-game, the keyboard belongs to Phaser. Only the landing menu acts here.
+		if (landing.classList.contains('hidden')) return
+		if (e.key === 'Escape' && openModal) {
+			closeModal(openModal)
+			e.preventDefault()
+			return
+		}
+		if (openModal || e.target instanceof HTMLInputElement) return
+		const card = document.querySelector<HTMLElement>(
+			`.mode-card[data-key="${e.key}"]`,
+		)
+		if (card) {
+			e.preventDefault()
+			card.click()
 		}
 	})
 
@@ -217,7 +231,16 @@ export function initMenu(): void {
 		renderRecords()
 		paintToggles()
 	})
-	window.addEventListener('gameScoreUpdate', renderRecords)
+}
+
+/** Paint the shrine panorama behind the menus, once. */
+function paintWorld(): void {
+	const node = el<HTMLCanvasElement>('world')
+	if (!node) return
+	const art = paintPanorama()
+	node.width = art.width
+	node.height = art.height
+	node.getContext('2d')?.drawImage(art, 0, 0)
 }
 
 export { SAVE_KEY }

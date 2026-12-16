@@ -3,106 +3,625 @@
 	<head>
 		<meta charset="UTF-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
-		<title>Yakitsku — Typing Runner</title>
+		<title>Yakitsku — a typing duel at the moonlit shrine</title>
 		<link rel="icon" href="/favicon.png" type="image/png" />
 		<meta
 			name="description"
-			content="A pixel-art endless runner where typing words is your weapon. Beat the monster, beat your score." />
+			content="A pixel-art typing game. Hold the shrine in Endless, or duel a friend live." />
 		<meta name="author" content="Siddhartha Khuntia" />
 		<meta property="og:title" content="Yakitsku - Typing Game" />
 		<meta
 			property="og:description"
 			content="Type words fast to strike down monsters before they reach you." />
-		<meta property="og:image" content="/metadata.webp" />
-		<meta property="og:url" content="https://yakitsku.sidkhuntia.in" />
+		<meta
+			property="og:image"
+			content="https://yakitsu.sidkhuntia.in/og.png" />
+		<meta property="og:url" content="https://yakitsu.sidkhuntia.in/" />
 		<meta name="twitter:card" content="summary_large_image" />
 		<meta name="twitter:title" content="Yakitsku - Typing Game" />
 		<meta
 			name="twitter:description"
 			content="Type words fast to strike down monsters before they reach you." />
-		<meta name="twitter:image" content="/metadata.webp" />
-		<link rel="preconnect" href="https://fonts.googleapis.com" />
-		<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+		<meta
+			name="twitter:image"
+			content="https://yakitsu.sidkhuntia.in/og.png" />
 		<link
-			href="https://fonts.googleapis.com/css2?family=Jersey+10&display=swap"
-			rel="stylesheet" />
+			rel="preload"
+			href="/assets/fonts/silkscreen-700.woff2"
+			as="font"
+			type="font/woff2"
+			crossorigin />
+		<!-- The splash paints before the stylesheet arrives, so it carries its own styles. -->
+		<style>
+			@font-face {
+				font-family: 'Silkscreen';
+				src: url('/assets/fonts/silkscreen-700.woff2') format('woff2');
+				font-weight: 700;
+				font-display: block;
+			}
+			html,
+			body.yk-loading {
+				background: #0a0919;
+			}
+			body.yk-loading {
+				overflow: hidden;
+			}
+			.yk-splash {
+				position: fixed;
+				inset: 0;
+				z-index: 1000;
+				display: flex;
+				flex-direction: column;
+				align-items: center;
+				justify-content: center;
+				gap: 18px;
+				background: radial-gradient(
+					circle at 50% 38%,
+					#2a1f55 0,
+					#120f2b 34%,
+					#0a0919 70%
+				);
+				color: #f1ecff;
+				font:
+					700 14px 'Silkscreen',
+					monospace;
+				text-transform: uppercase;
+				transition:
+					opacity 380ms ease,
+					transform 380ms ease;
+			}
+			.yk-splash.yk-out {
+				opacity: 0;
+				transform: scale(1.04);
+				pointer-events: none;
+			}
+			.yk-mask {
+				width: 128px;
+				height: 128px;
+				image-rendering: pixelated;
+				filter: drop-shadow(0 0 18px rgba(255, 179, 71, 0.35));
+				animation: yk-float 2.6s ease-in-out infinite;
+			}
+			.yk-title {
+				font-size: 44px;
+				letter-spacing: 2px;
+				color: #ffb347;
+				text-shadow:
+					4px 4px 0 #4c215a,
+					0 0 24px rgba(255, 179, 71, 0.3);
+			}
+			.yk-lanterns {
+				display: flex;
+				gap: 6px;
+				margin-top: 10px;
+				padding: 8px;
+				border: 3px solid #3a2f66;
+				background: #120f2b;
+				box-shadow: 0 0 0 3px #0a0919;
+			}
+			.yk-lanterns i {
+				width: 14px;
+				height: 22px;
+				background: #1c1638;
+				box-shadow: inset 0 -4px 0 #0a0919;
+				transition:
+					background 160ms,
+					box-shadow 160ms;
+			}
+			.yk-lanterns i.on {
+				background: #ffb347;
+				box-shadow:
+					inset 0 -4px 0 #c8323a,
+					inset 0 4px 0 #ffe0a8,
+					0 0 10px rgba(255, 179, 71, 0.55);
+			}
+			.yk-lanterns i.edge {
+				animation: yk-flicker 0.5s steps(2) infinite;
+			}
+			.yk-indeterminate .yk-lanterns i {
+				animation: yk-sweep 1.6s steps(1) infinite;
+			}
+			.yk-status {
+				display: flex;
+				gap: 12px;
+				color: #a59bd0;
+				letter-spacing: 1px;
+			}
+			.yk-status b {
+				min-width: 4ch;
+				color: #64ffda;
+				text-align: right;
+			}
+			.yk-indeterminate .yk-status b {
+				display: none;
+			}
+			.yk-tip {
+				position: absolute;
+				bottom: 36px;
+				max-width: 90vw;
+				color: #5a4a94;
+				font-size: 12px;
+				text-align: center;
+				transition: opacity 300ms;
+			}
+			.yk-error {
+				display: flex;
+				gap: 12px;
+				align-items: center;
+				color: #ff5c6c;
+			}
+			.yk-error button {
+				font: inherit;
+				color: #0a0919;
+				background: #ffb347;
+				border: 0;
+				padding: 6px 12px;
+				cursor: pointer;
+				text-transform: inherit;
+			}
+			.yk-error[hidden] {
+				display: none;
+			}
+			@keyframes yk-float {
+				50% {
+					transform: translateY(-8px);
+				}
+			}
+			@keyframes yk-flicker {
+				50% {
+					opacity: 0.55;
+				}
+			}
+			@keyframes yk-sweep {
+				0%,
+				20% {
+					background: #ffb347;
+				}
+				21% {
+					background: #1c1638;
+				}
+			}
+			@media (prefers-reduced-motion: reduce) {
+				.yk-splash,
+				.yk-mask,
+				.yk-lanterns i {
+					animation: none !important;
+					transition: none !important;
+				}
+			}
+		</style>
 	</head>
-	<body>
-		<!-- Landing Screen -->
-		<div class="landing-screen" id="landing-screen">
-			<h1 class="game-title">Yakitsku</h1>
-			<p class="game-subtitle">
-				Type the word to strike. Every correct key shoves the monster
-				back — mistype and it closes in.
+	<body class="yk-loading">
+		<div
+			class="yk-splash"
+			id="yk-splash"
+			role="progressbar"
+			aria-label="Loading Yakitsku"
+			aria-valuemin="0"
+			aria-valuemax="100"
+			aria-valuenow="0">
+			<img class="yk-mask" src="/favicon.png" alt="" />
+			<div class="yk-title">Yakitsku</div>
+			<div class="yk-lanterns" aria-hidden="true">
+				<i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i
+				><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+			</div>
+			<p class="yk-status">
+				<span id="yk-phase">Lighting the lanterns</span
+				><b id="yk-pct">0%</b>
 			</p>
+			<div class="yk-error" id="yk-error" hidden>
+				<span>The shrine is out of reach.</span>
+				<button type="button" onclick="location.reload()">
+					Try again
+				</button>
+			</div>
+			<p class="yk-tip" id="yk-tip">
+				Tip: the first letter you type locks onto a monster
+			</p>
+		</div>
+		<script>
+			// Splash loader. Fetches the bundle listed in window.__YK_BUNDLE__
+			// (written by the build) as streams to show real progress, then hands
+			// it to the browser, which reuses the cached bytes. The game calls
+			// window.__ykSplash.done() once the menu is painted.
+			;(function () {
+				var root = document.getElementById('yk-splash')
+				var lamps = root.querySelectorAll('.yk-lanterns i')
+				var phaseEl = document.getElementById('yk-phase')
+				var pctEl = document.getElementById('yk-pct')
+				var tipEl = document.getElementById('yk-tip')
+				var DOWNLOAD = 0.9
+				var target = 0
+				var shown = 0
+				var finished = false
+				var lastLit = -1
+				var labelLocked = false
+				var tips = [
+					'Tip: the first letter you type locks onto a monster',
+					'Tip: a wrong letter makes the monster lunge. Just type the right one',
+					'Tip: take the monster nearest the lanterns first',
+					'Tip: flawless words of 4+ letters send monsters to your rival',
+					'Tip: a 20-word combo sets off Spirit Fever',
+				]
+				var tipIndex = 0
+				var tipTimer = setInterval(function () {
+					tipEl.style.opacity = '0'
+					setTimeout(function () {
+						tipIndex = (tipIndex + 1) % tips.length
+						tipEl.textContent = tips[tipIndex]
+						tipEl.style.opacity = '1'
+					}, 300)
+				}, 3200)
 
-			<div class="high-score-display" id="high-score-display">
-				<span class="high-score-label">Best Score:</span>
-				<span class="high-score-value" id="high-score-value">0</span>
+				function label(p) {
+					if (labelLocked) return
+					phaseEl.textContent =
+						p < 0.3
+							? 'Lighting the lanterns'
+							: p < 0.6
+								? 'Waking the yokai'
+								: 'Sharpening the blade'
+				}
+
+				function render() {
+					shown += (target - shown) * 0.18
+					if (target - shown < 0.002) shown = target
+					var lit = Math.round(shown * lamps.length)
+					if (lit !== lastLit) {
+						for (var i = 0; i < lamps.length; i++) {
+							lamps[i].className =
+								i < lit ? 'on' : i === lit ? 'edge' : ''
+						}
+						lastLit = lit
+					}
+					var pct = Math.floor(shown * 100)
+					pctEl.textContent = pct + '%'
+					root.setAttribute('aria-valuenow', String(pct))
+					label(shown / DOWNLOAD)
+					if (!finished || shown < 1) requestAnimationFrame(render)
+				}
+
+				function setProgress(p) {
+					target = Math.max(target, Math.min(1, p))
+				}
+
+				function leave() {
+					clearInterval(tipTimer)
+					root.classList.add('yk-out')
+					document.body.classList.remove('yk-loading')
+					setTimeout(function () {
+						root.remove()
+					}, 420)
+				}
+
+				window.__ykSplash = {
+					phase: function (text, p) {
+						labelLocked = true
+						phaseEl.textContent = text
+						setProgress(p)
+					},
+					done: function () {
+						if (finished) return
+						finished = true
+						setProgress(1)
+						// A warm cache loads in a blink: skip the victory lap.
+						if (performance.now() < 700) return leave()
+						root.classList.remove('yk-indeterminate')
+						var wait = setInterval(function () {
+							if (shown < 1) return
+							clearInterval(wait)
+							setTimeout(leave, 160)
+						}, 30)
+					},
+				}
+
+				function fail() {
+					clearInterval(tipTimer)
+					root.classList.remove('yk-indeterminate')
+					document.getElementById('yk-error').hidden = false
+					phaseEl.parentNode.hidden = true
+				}
+
+				requestAnimationFrame(render)
+
+				var bundle = window.__YK_BUNDLE__
+				if (!bundle) {
+					// Dev server: Vite loads the modules itself.
+					root.classList.add('yk-indeterminate')
+					for (var d = 0; d < lamps.length; d++) {
+						lamps[d].style.animationDelay = d * 0.1 + 's'
+					}
+					return
+				}
+
+				var total = 0
+				var got = 0
+				bundle.files.forEach(function (f) {
+					total += f[1]
+				})
+
+				// A download that goes quiet this long is aborted and retried,
+				// so a stalled connection can never freeze the bar for good.
+				var STALL_MS = 6000
+
+				function fetchOne(f, tries) {
+					var mine = 0
+					var ctrl = window.AbortController
+						? new AbortController()
+						: null
+					var stall = 0
+					function arm() {
+						clearTimeout(stall)
+						stall = setTimeout(function () {
+							if (ctrl) ctrl.abort()
+						}, STALL_MS)
+					}
+					function add(n) {
+						n = Math.min(n, f[1] - mine)
+						mine += n
+						got += n
+						setProgress((got / total) * DOWNLOAD)
+						arm()
+					}
+					arm()
+					return fetch(f[0], ctrl ? { signal: ctrl.signal } : {})
+						.then(function (res) {
+							if (!res.ok)
+								throw new Error(f[0] + ' ' + res.status)
+							arm()
+							if (!res.body || !res.body.getReader) {
+								return res.arrayBuffer().then(function () {
+									add(f[1])
+								})
+							}
+							var reader = res.body.getReader()
+							return (function pump() {
+								return reader.read().then(function (step) {
+									if (step.done) return add(f[1])
+									add(step.value.length)
+									return pump()
+								})
+							})()
+						})
+						.then(
+							function () {
+								clearTimeout(stall)
+							},
+							function (err) {
+								clearTimeout(stall)
+								// The bar never moves back; the retry recounts its bytes.
+								got -= mine
+								if (tries < 2) return fetchOne(f, tries + 1)
+								throw err
+							},
+						)
+				}
+
+				function attachCss(href) {
+					return new Promise(function (resolve, reject) {
+						var link = document.createElement('link')
+						link.rel = 'stylesheet'
+						link.crossOrigin = ''
+						link.href = href
+						link.onload = resolve
+						link.onerror = reject
+						document.head.appendChild(link)
+					})
+				}
+
+				Promise.all(
+					bundle.files.map(function (f) {
+						return fetchOne(f, 0)
+					}),
+				)
+					.then(function () {
+						return Promise.all(bundle.css.map(attachCss))
+					})
+					.then(function () {
+						var script = document.createElement('script')
+						script.type = 'module'
+						script.crossOrigin = ''
+						script.src = bundle.entry
+						script.onerror = fail
+						document.body.appendChild(script)
+					})
+					.catch(fail)
+			})()
+		</script>
+		<noscript>
+			<style>
+				.yk-splash {
+					display: none;
+				}
+			</style>
+			<p style="padding: 24px; color: #f1ecff">
+				Yakitsku needs JavaScript to run.
+			</p>
+		</noscript>
+		<canvas class="world" id="world" aria-hidden="true"></canvas>
+		<canvas class="world-life" id="world-life" aria-hidden="true"></canvas>
+
+		<!-- Landing Screen -->
+		<main class="landing-screen" id="landing-screen">
+			<header class="brand">
+				<h1 class="game-title">Yakitsku</h1>
+				<p class="touch-note">
+					Yakitsku is played on a keyboard. Open it on a computer to
+					play.
+				</p>
+				<p class="game-subtitle">
+					Type to strike. Hold the moonlit shrine.
+				</p>
+			</header>
+
+			<div class="modes" role="list">
+				<button
+					class="mode-card"
+					id="endless-btn"
+					data-key="1"
+					role="listitem">
+					<span class="mode-key">1</span>
+					<span class="mode-name">Endless</span>
+					<span class="mode-desc"
+						>Monsters walk four lanes toward the shrine. Type a word
+						to cut one down. It only gets faster.</span
+					>
+					<span class="mode-foot"
+						>HI <b id="endless-best">000000</b></span
+					>
+				</button>
+				<button
+					class="mode-card featured"
+					id="friend-btn"
+					data-key="2"
+					role="listitem">
+					<span class="mode-key">2</span>
+					<span class="mode-name">Duel a Friend</span>
+					<span class="mode-desc"
+						>Same monsters, same words, live. Every flawless word
+						sends a monster across to them.</span
+					>
+					<span class="mode-foot" id="duel-record"
+						>Share a room code</span
+					>
+				</button>
+				<div
+					class="mode-card"
+					id="bot-card"
+					data-key="3"
+					role="listitem"
+					tabindex="0">
+					<span class="mode-key">3</span>
+					<span class="mode-name">Duel the Bot</span>
+					<span class="mode-desc"
+						>Learn the duel against a bot that types and fights
+						back.</span
+					>
+					<span class="mode-foot bot-diffs">
+						<button class="chip" data-difficulty="easy">
+							Easy
+						</button>
+						<button class="chip active" data-difficulty="medium">
+							Medium
+						</button>
+						<button class="chip" data-difficulty="hard">
+							Hard
+						</button>
+					</span>
+				</div>
 			</div>
 
-			<div class="menu-container">
-				<div class="menu-section">
-					<h2 class="section-title">Menu</h2>
-					<button class="menu-button" id="start-game-btn">
-						▶ Start Game
+			<nav class="landing-links">
+				<button class="link-btn" id="how-to-play-btn">
+					How to play
+				</button>
+				<span aria-hidden="true">·</span>
+				<button class="link-btn" id="settings-btn">Settings</button>
+			</nav>
+			<p class="landing-hint">
+				Press <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> or click a mode
+			</p>
+		</main>
+
+		<!-- Friend lobby -->
+		<div class="lobby-screen hidden" id="lobby-screen">
+			<h1 class="game-title lobby-title">Yakitsku</h1>
+
+			<div class="lobby-card" id="lobby-entry">
+				<h2 class="section-title">Duel a Friend</h2>
+				<label class="lobby-label" for="lobby-name">Your name</label>
+				<input
+					class="lobby-input"
+					id="lobby-name"
+					maxlength="16"
+					autocomplete="off"
+					placeholder="Player" />
+				<button class="menu-button" id="lobby-create">
+					Create a room
+				</button>
+				<div class="lobby-or">or join one</div>
+				<div class="lobby-join-row">
+					<input
+						class="lobby-input"
+						id="lobby-code-input"
+						maxlength="13"
+						autocomplete="off"
+						spellcheck="false"
+						placeholder="KRAKEN-7QX2" />
+					<button class="menu-button tertiary" id="lobby-join">
+						Join
 					</button>
-					<button class="menu-button tertiary" id="how-to-play-btn">
-						📖 How to Play
+				</div>
+				<button class="menu-button secondary" id="lobby-entry-back">
+					← Back
+				</button>
+			</div>
+
+			<div class="lobby-card hidden" id="lobby-room">
+				<div class="lobby-banner hidden" id="lobby-banner"></div>
+				<div class="lobby-code-row">
+					<span class="lobby-label">Room</span>
+					<span class="lobby-code" id="lobby-code"></span>
+				</div>
+				<button class="menu-button secondary" id="lobby-copy">
+					Copy invite link
+				</button>
+
+				<div class="lobby-players">
+					<div class="lobby-player empty" id="lobby-p0"></div>
+					<div class="lobby-vs">VS</div>
+					<div class="lobby-player empty" id="lobby-p1"></div>
+				</div>
+
+				<span class="lobby-label">Difficulty (host)</span>
+				<div class="lobby-diffs">
+					<button class="lobby-diff" data-difficulty="easy">
+						Easy
 					</button>
-					<button class="menu-button tertiary" id="settings-btn">
-						⚙ Settings
+					<button class="lobby-diff" data-difficulty="medium">
+						Medium
+					</button>
+					<button class="lobby-diff" data-difficulty="hard">
+						Hard
+					</button>
+					<button class="lobby-diff" data-difficulty="i-am-god">
+						God
 					</button>
 				</div>
 
-				<div class="menu-section records">
-					<h2 class="section-title">Records</h2>
-					<table class="records-table">
-						<thead>
-							<tr>
-								<th scope="col">Mode</th>
-								<th scope="col">Score</th>
-								<th scope="col">WPM</th>
-								<th scope="col">Combo</th>
-								<th scope="col">Runs</th>
-							</tr>
-						</thead>
-						<tbody id="records-body"></tbody>
-					</table>
-					<p class="totals" id="totals-line"></p>
+				<div class="settings-item">
+					<span>Handicap (use each player's assist setting)</span>
+					<button
+						class="toggle-switch"
+						id="lobby-handicap"
+						role="switch"
+						aria-checked="false"
+						aria-label="Handicap"></button>
 				</div>
+
+				<p class="lobby-hint" id="lobby-hint"></p>
+				<button class="menu-button" id="lobby-ready">I'm ready</button>
+				<button class="menu-button tertiary hidden" id="lobby-start">
+					▶ Start match
+				</button>
+				<button class="menu-button secondary" id="lobby-leave">
+					Leave room
+				</button>
 			</div>
+			<p class="lobby-error hidden" id="lobby-error" role="alert"></p>
 		</div>
 
 		<!-- Game Screen -->
 		<div class="game-screen hidden" id="game-screen">
-			<div class="game-header">
-				<div class="game-logo">Yakitsku</div>
-				<div class="game-controls">
-					<button class="control-btn" id="back-to-menu-btn">
-						← Menu
-					</button>
-					<button class="control-btn primary" id="fullscreen-btn">
-						<svg
-							class="fullscreen-icon"
-							viewBox="0 0 24 24"
-							width="18"
-							height="18"
-							fill="currentColor"
-							aria-hidden="true">
-							<path
-								d="M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z" />
-						</svg>
-						<span class="fullscreen-label">Fullscreen</span>
-					</button>
-				</div>
-			</div>
-			<p class="key-hint">
-				Type the word · <kbd>Backspace</kbd> to fix · <kbd>Esc</kbd> to
-				pause
-			</p>
 			<div class="game-container">
 				<div id="app"></div>
+			</div>
+			<div class="game-bar">
+				<button class="link-btn" id="back-to-menu-btn">← Menu</button>
+				<button class="link-btn" id="fullscreen-btn">
+					<span class="fullscreen-label">Fullscreen</span>
+				</button>
 			</div>
 		</div>
 
@@ -121,76 +640,39 @@
 					</button>
 				</div>
 				<ul class="instructions-list">
-					<li>Type the word shown to strike the monster.</li>
 					<li>
-						Every correct key knocks the monster back — fast typing
-						buys you real time.
+						<b>Type the word</b> floating over a monster. The first
+						letter locks onto it; finish the word to strike it down.
 					</li>
 					<li>
-						A wrong letter turns red. Backspace it out before you
-						can finish the word.
+						Any monster, any order. Take the one nearest the
+						lanterns first.
 					</li>
 					<li>
-						Words get longer and monsters get faster each level. The
-						pace is always beatable — it's a skill check, not a
-						lottery.
+						A wrong letter flashes red and the monster lunges. Just
+						type the right one. <kbd>Backspace</kbd> drops your
+						target.
 					</li>
-					<li>Chain perfect words for a combo multiplier.</li>
 					<li>
-						Mistakes make the monster surge. Lose a life if it
-						reaches you. Run out and the run ends.
+						If a monster reaches a lantern you lose a heart. Lose
+						them all and the shrine falls.
 					</li>
-					<li>Press <kbd>Esc</kbd> to pause at any time.</li>
+					<li>
+						<b>Endless</b> never stops speeding up. Beat your HI.
+					</li>
+					<li>
+						<b>Duels</b> deal both players the same monsters. Each
+						<b>flawless</b> word of 4+ letters sends a monster to
+						your rival. 8+ letters sends a scrambled one. Five
+						flawless in a row sends a shielded one. Your own sends
+						cancel theirs on the way in. Last one standing wins.
+					</li>
 				</ul>
 				<div class="modal-footer">
 					<button
 						class="menu-button tertiary"
 						data-modal="how-to-play-modal">
 						Close
-					</button>
-				</div>
-			</div>
-		</div>
-
-		<!-- Difficulty -->
-		<div
-			class="modal"
-			id="difficulty-modal"
-			role="dialog"
-			aria-modal="true"
-			aria-labelledby="difficulty-title">
-			<div class="modal-content">
-				<div class="modal-header">
-					<h2 class="modal-title" id="difficulty-title">
-						Choose Difficulty
-					</h2>
-					<button class="close-btn" data-modal="difficulty-modal">
-						✕
-					</button>
-				</div>
-				<p class="difficulty-subtitle">
-					Higher modes give you less time per letter and fewer lives.
-				</p>
-				<div class="difficulty-buttons">
-					<button
-						class="menu-button difficulty-btn"
-						data-difficulty="easy">
-						Easy — 4 lives
-					</button>
-					<button
-						class="menu-button difficulty-btn"
-						data-difficulty="medium">
-						Medium — 3 lives
-					</button>
-					<button
-						class="menu-button difficulty-btn"
-						data-difficulty="hard">
-						Hard — 2 lives
-					</button>
-					<button
-						class="menu-button difficulty-btn difficulty-god"
-						data-difficulty="i-am-god">
-						I am God — 1 life
 					</button>
 				</div>
 			</div>
@@ -237,9 +719,18 @@
 						aria-checked="true"
 						aria-label="Screen shake"></button>
 				</div>
+				<div class="settings-item">
+					<span>Fullscreen on start</span>
+					<button
+						class="toggle-switch active"
+						id="fullscreen-toggle"
+						role="switch"
+						aria-checked="true"
+						aria-label="Fullscreen on start"></button>
+				</div>
 				<div class="modal-footer">
 					<button class="menu-button secondary" id="reset-data-btn">
-						🗑 Reset Scores
+						Reset scores
 					</button>
 					<button
 						class="menu-button tertiary"

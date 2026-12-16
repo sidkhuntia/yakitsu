@@ -157,9 +157,9 @@ keeps the mix under the sound effects.
 
 ### Endless progression
 
-Select vocabulary difficulty before starting. Easy keeps familiar words throughout.
+Choose Endless, then select a difficulty to start. Easy keeps familiar words throughout.
 Medium adds longer common words, Hard introduces uncommon spellings, and I am God
-starts with challenging vocabulary. All four share the same pace and three lives.
+starts with challenging vocabulary. All four grant three lives. Starting speeds are 20, 35, 50 and 70 WPM respectively. The picker also shows the pace after 30 seconds. A 50 WPM typist can start with Medium.
 
 Oni surge on mistakes. Kappa accelerate from level 4. Kasa resist knockback
 and briefly block it after mistakes from level 7. Bakeneko dash on mistakes
@@ -173,11 +173,10 @@ Endless takes its shape from the Chrome dino run. The wave's speed comes from
 the clock, not from words dealt:
 
 ```
-wpm(t) = 28 + 14 × (1 − e^(−t / 12 s)) + 6 × minutes
+wpm(t) = startingWpm + 14 × (1 − e^(−t / 12 s)) + 6 × minutes
 ```
 
-The surge reaches a cruising pace of about 42 WPM inside the first half minute,
-so nobody waits around for monsters. After that the pace creeps up with no
+The pace rises by about 16 WPM in the first half minute. After that the pace creeps up with no
 ceiling, so everyone falls eventually. Monsters also walk faster through the
 surge: their crossing time drops from 2.8 to 2.2 word budgets. The scenery
 scroll and the music tempo follow the pace, and a new level arrives every 20
@@ -185,18 +184,9 @@ seconds with a chime. Monsters arrive in clusters of one to three, with a
 breather after, at the same throughput.
 
 `src/systems/versus/__tests__/endless.test.ts` pins this with simulated typists
-(steady speed, a lock-on pause per word, a 3% error rate, median of five seeds):
+(steady speed, a lock-on pause per word, a 3% error rate, median of five seeds).
 
-| Typist  | Survives (median) |
-| ------- | ----------------- |
-| 25 WPM  | about 25 seconds  |
-| 35 WPM  | about 45 seconds  |
-| 45 WPM  | about 2 minutes   |
-| 60 WPM  | about 4.5 minutes |
-| 80 WPM  | about 8 minutes   |
-| 100 WPM | about 11 minutes  |
-
-A balance change that breaks the curve fails the test.
+The tests check Easy survival ranges and verify that faster typists last longer.
 
 ### Duels
 

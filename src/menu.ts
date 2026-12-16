@@ -4,7 +4,12 @@ import {
 	updateSettings,
 	type Settings,
 } from './systems/persistence'
-import type { DifficultyId } from './systems/tuning'
+import {
+	DIFFICULTIES,
+	ENDLESS_START_WPM,
+	endlessWpm,
+	type DifficultyId,
+} from './systems/tuning'
 import { paintPanorama } from './systems/scenery/paint'
 import { initMenuStage } from './menuStage'
 import { initMenuMusic } from './menuMusic'
@@ -166,20 +171,6 @@ export function initMenu(): void {
 	// --- modes -------------------------------------------------------------
 	let botDifficulty: DifficultyId = 'medium'
 	let endlessDifficulty: DifficultyId = 'easy'
-	document
-		.querySelectorAll<HTMLElement>('.endless-diffs .chip')
-		.forEach((chip) => {
-			chip.addEventListener('click', () => {
-				endlessDifficulty =
-					(chip.dataset.difficulty as DifficultyId) ?? 'easy'
-				document
-					.querySelectorAll('.endless-diffs .chip')
-					.forEach((c) => {
-						c.classList.toggle('active', c === chip)
-						c.setAttribute('aria-pressed', String(c === chip))
-					})
-			})
-		})
 	const start = (mode: 'endless' | 'bot'): void => {
 		closeAllModals()
 		window.dispatchEvent(
@@ -192,7 +183,46 @@ export function initMenu(): void {
 			}),
 		)
 	}
-	el('endless-btn')?.addEventListener('click', () => start('endless'))
+	const picker = el<HTMLDialogElement>('endless-picker')
+	const words: Record<DifficultyId, string> = {
+		easy: 'Familiar words',
+		medium: 'Longer everyday words',
+		hard: 'Uncommon spellings',
+		'i-am-god': 'Rare and complex words',
+	}
+	for (const id of Object.keys(words) as DifficultyId[]) {
+		const button = document.createElement('button')
+		button.type = 'button'
+		button.dataset.difficulty = id
+		const pace = Math.round(endlessWpm(30_000, id))
+		button.innerHTML = `<span>${DIFFICULTIES[id].label}<small>${words[id]}</small></span>
+			<span>~${pace} WPM<small>Starts at ${ENDLESS_START_WPM[id]} WPM</small></span>`
+		button.addEventListener('click', () => {
+			endlessDifficulty = id
+			picker?.close()
+			start('endless')
+		})
+		picker?.querySelector('.pace-options')?.append(button)
+	}
+	el('endless-btn')?.addEventListener('click', () => {
+		picker?.showModal()
+		picker
+			?.querySelector<HTMLButtonElement>(
+				`[data-difficulty="${endlessDifficulty}"]`,
+			)
+			?.focus()
+	})
+	picker?.addEventListener('click', (event) => {
+		if (event.target !== picker) return
+		const rect = picker.getBoundingClientRect()
+		if (
+			event.clientX < rect.left ||
+			event.clientX > rect.right ||
+			event.clientY < rect.top ||
+			event.clientY > rect.bottom
+		)
+			picker.close()
+	})
 	const botCard = el('bot-card')
 	botCard?.addEventListener('click', (e) => {
 		const chip = (e.target as HTMLElement).closest<HTMLElement>('.chip')
@@ -226,7 +256,7 @@ export function initMenu(): void {
 
 	document.addEventListener('keydown', (e) => {
 		// In-game, the keyboard belongs to Phaser. Only the landing menu acts here.
-		if (landing.classList.contains('hidden')) return
+		if (landing.classList.contains('hidden') || picker?.open) return
 		if (e.key === 'Escape' && openModal) {
 			closeModal(openModal)
 			e.preventDefault()

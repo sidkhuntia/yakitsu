@@ -775,20 +775,63 @@ kbd {
 	}
 }
 
-.endless-options {
-	margin: 20px auto 0;
-	max-width: 720px;
-	text-align: center;
+#endless-picker {
+	margin: auto;
+	color: var(--ink);
+	max-width: calc(100vw - 24px);
 }
-.endless-diffs {
+#endless-picker::backdrop {
+	background: rgba(5, 4, 12, 0.78);
+}
+#pace-help,
+.pace-note {
+	font: 21px/1.15 var(--body);
+	color: var(--muted);
+}
+.pace-options {
+	display: grid;
+	gap: 8px;
+	margin: 18px 0;
+}
+.pace-options button {
 	display: flex;
-	justify-content: center;
-	flex-wrap: wrap;
-	gap: 6px;
-	margin-top: 8px;
+	justify-content: space-between;
+	align-items: center;
+	text-align: left;
+	gap: 12px;
+	background: rgba(255, 255, 255, 0.035);
+	border: 1px solid rgba(255, 255, 255, 0.2);
+	border-radius: 6px;
+	padding: 12px 16px;
+	font: 26px/1 var(--body);
+	color: var(--ink);
 }
-.endless-options p {
-	font-size: 0.8rem;
-	line-height: 1.5;
-	opacity: 0.75;
+.pace-options button:is(:hover, :focus-visible) {
+	background: rgba(255, 255, 255, 0.1);
+	border-color: currentColor;
+}
+.pace-options span:last-child {
+	text-align: right;
+	white-space: nowrap;
+}
+.pace-options small {
+	display: block;
+	color: var(--muted);
+	font-size: 19px;
+	margin-top: 4px;
+}
+@media (max-width: 480px) {
+	#endless-picker {
+		padding: 16px;
+	}
+	#pace-title {
+		font-size: 17px;
+	}
+	.pace-options button {
+		padding: 10px;
+		font-size: 22px;
+	}
+	.pace-options small {
+		font-size: 16px;
+	}
 }

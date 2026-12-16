@@ -70,7 +70,6 @@ export const ENDLESS: DifficultyProfile = { ...DIFFICULTIES.easy, lives: 3 }
  * the speed shows on screen and not only in how many words arrive.
  */
 export const ENDLESS_PACE = {
-	startWpm: 28,
 	/** WPM added by the surge, and its time constant: ~95% done by 36s. */
 	surgeWpm: 14,
 	surgeMs: 12_000,
@@ -88,11 +87,19 @@ function surged(atMs: number): number {
 	return 1 - Math.exp(-atMs / ENDLESS_PACE.surgeMs)
 }
 
+/** The WPM an endless run opens at, per chosen difficulty. */
+export const ENDLESS_START_WPM: Record<DifficultyId, number> = {
+	easy: 20,
+	medium: 35,
+	hard: 50,
+	'i-am-god': 70,
+}
+
 /** The WPM the endless wave demands at a match time. */
-export function endlessWpm(atMs: number): number {
+export function endlessWpm(atMs: number, id: DifficultyId = 'easy'): number {
 	const p = ENDLESS_PACE
 	return (
-		p.startWpm +
+		(ENDLESS_START_WPM[id] ?? ENDLESS_START_WPM.easy) +
 		p.surgeWpm * surged(atMs) +
 		(p.creepWpmPerMin * atMs) / 60_000
 	)
@@ -103,14 +110,21 @@ export function endlessLevel(atMs: number): number {
 	return 1 + Math.floor(atMs / ENDLESS_PACE.levelMs)
 }
 
-export const endlessPace = {
-	/** 5 characters to a word. */
-	msPerChar: (atMs: number): number => 60_000 / (endlessWpm(atMs) * 5),
-	slack: (atMs: number): number => {
-		const p = ENDLESS_PACE
-		return p.startSlack + (p.endSlack - p.startSlack) * surged(atMs)
-	},
+/** The endless pace curve for a chosen difficulty. */
+export function endlessPaceFor(id: DifficultyId = 'easy') {
+	return {
+		/** 5 characters to a word. */
+		msPerChar: (atMs: number): number =>
+			60_000 / (endlessWpm(atMs, id) * 5),
+		slack: (atMs: number): number => {
+			const p = ENDLESS_PACE
+			return p.startSlack + (p.endSlack - p.startSlack) * surged(atMs)
+		},
+	}
 }
+
+/** The easy-difficulty pace, kept as the default curve. */
+export const endlessPace = endlessPaceFor('easy')
 
 export const TUNING = {
 	/** Fixed reading/reaction allowance added to every word's budget. */

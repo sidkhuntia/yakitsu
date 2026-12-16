@@ -459,6 +459,7 @@
 				<button
 					class="mode-card"
 					id="endless-btn"
+					aria-haspopup="dialog"
 					data-key="1"
 					role="listitem">
 					<span class="mode-key">1</span>
@@ -511,40 +512,6 @@
 					</span>
 				</div>
 			</div>
-
-			<section class="endless-options" aria-label="Endless difficulty">
-				<span>Endless difficulty</span>
-				<div
-					class="endless-diffs"
-					role="group"
-					aria-label="Endless difficulty">
-					<button
-						class="chip active"
-						data-difficulty="easy"
-						aria-pressed="true">
-						Easy
-					</button>
-					<button
-						class="chip"
-						data-difficulty="medium"
-						aria-pressed="false">
-						Medium
-					</button>
-					<button
-						class="chip"
-						data-difficulty="hard"
-						aria-pressed="false">
-						Hard
-					</button>
-					<button
-						class="chip"
-						data-difficulty="i-am-god"
-						aria-pressed="false">
-						I am God
-					</button>
-				</div>
-				<p>Difficulty ranges from familiar to rare vocabulary.</p>
-			</section>
 
 			<nav class="landing-links">
 				<button class="link-btn" id="how-to-play-btn">
@@ -659,6 +626,27 @@
 			</div>
 		</div>
 
+		<dialog
+			id="endless-picker"
+			class="modal-content"
+			aria-labelledby="pace-title"
+			aria-describedby="pace-help">
+			<div class="modal-header">
+				<h2 class="modal-title" id="pace-title">Endless difficulty</h2>
+				<form method="dialog">
+					<button class="close-btn" aria-label="Close">✕</button>
+				</form>
+			</div>
+			<p id="pace-help">
+				Match your typing speed to the pace after 30 seconds. At 50
+				words per minute (WPM), try Medium.
+			</p>
+			<div class="pace-options"></div>
+			<p class="pace-note">
+				Select a level to start. The pace keeps increasing.
+			</p>
+		</dialog>
+
 		<!-- How to Play -->
 		<div
 			class="modal"
@@ -693,10 +681,11 @@
 					</li>
 					<li>
 						<b>Endless</b> never stops speeding up. Difficulty
-						ranges from familiar to rare vocabulary. Oni surge on typos.
-						Kappa accelerate at level 4, Kasa resist knockback at
-						level 7, and Bakeneko dash at level 11. A perfect streak
-						grants +15% at 5 and a shield every 10. Beat your HI.
+						ranges from familiar to rare vocabulary. Oni surge on
+						typos. Kappa accelerate at level 4, Kasa resist
+						knockback at level 7, and Bakeneko dash at level 11. A
+						perfect streak grants +15% at 5 and a shield every 10.
+						Beat your HI.
 					</li>
 					<li>
 						<b>Duels</b> deal both players the same monsters. Each

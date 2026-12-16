@@ -23,7 +23,7 @@ import {
 	ENDLESS,
 	TUNING,
 	endlessLevel,
-	endlessPace,
+	endlessPaceFor,
 	endlessWpm,
 	type DifficultyProfile,
 } from '../systems/tuning'
@@ -153,7 +153,7 @@ export default class Horde extends Phaser.Scene {
 					? 1
 					: this.settings.assistLevel,
 			thesaurus: window.THESAURUS,
-			pace: this.versus ? undefined : endlessPace,
+			pace: this.versus ? undefined : endlessPaceFor(this.difficulty.id),
 		})
 		this.views.clear()
 		this.rival = {
@@ -428,7 +428,7 @@ export default class Horde extends Phaser.Scene {
 		)
 		if (!this.versus) {
 			// Endless speeds up every frame; each level is a small fanfare.
-			const wpm = endlessWpm(this.arena.clockMs)
+			const wpm = endlessWpm(this.arena.clockMs, this.difficulty.id)
 			const level = endlessLevel(this.arena.clockMs)
 			this.hud.setPace(
 				level,
